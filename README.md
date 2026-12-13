@@ -1,22 +1,126 @@
 # mySPiKE 시연 묶음
 
-SPiKE 추천 서버(MCP 9301)와 추천 에이전트(A2A 9302), 사이트 넷(interior, supplement, wine, comics)을
-이 컴퓨터(WSL)에서 한 번에 켜고 끈다.
+SPiKE 추천 서버 둘과 사이트 넷을 이 컴퓨터(WSL)에서 한 번에 켜고 끈다. 모두 이 컴퓨터 안에서만 돈다.
 
-```bash
-./demo.sh check          # 시연 전 점검 (키·설정 파일, docker, 이미지, 포트)
-./demo.sh up             # 전부 켜기 (일부만: ./demo.sh up wine comics)
-./demo.sh status         # 무엇이 켜져 있는지, 주소, 각 저장소 커밋
-./demo.sh down           # 전부 끄기 (일부만: ./demo.sh down wine)
+> 이 문서는 **개발한 컴퓨터 기준**이다 (저장소·데이터·키·docker 이미지가 이미 준비되어 있음). 다른 환경에서 시연하는
+> 준비(데이터 묶음, git 에 없는 파일, docker 로 환경 정리)는 시연 마무리 작업에서 따로 정리한다.
+
+```
+사이트 (docker 또는 이 컴퓨터)                SPiKE (mySPiKE-serving)
+  interior · supplement · wine · comics  ──▶  MCP 서버 9301   페이지 추천 (recommend, score_items …)
+     └ 사이트의 챗봇(사이트의 Claude) ───────▶  A2A 에이전트 9302 → (에이전트의 Claude) → MCP 서버
 ```
 
-장애 연습 (한 번에 하나):
+| 이름 | 주소 | 저장소 (`~/Github_Projects/`) | 실행 |
+|---|---|---|---|
+| SPiKE MCP 서버 | http://localhost:9301/mcp | `mySPiKE-serving` | 이 컴퓨터 (`mcp_server.py`) |
+| SPiKE A2A 에이전트 | http://localhost:9302/ | `mySPiKE-serving` | 이 컴퓨터 (`a2a_server.py`) |
+| interior (룸메이트) | http://localhost:8101 (API 8102, DB 8103, Redis 8104) | `interior/interior-api` (+ `interior-web`, `interior-data`) | docker |
+| supplement (oni) | http://localhost:8201 (API 8202) | `supplement-web` | docker |
+| wine (설렘과 기다림) | http://localhost:8301 (DB 8302) | `wine-web/lingering` | docker |
+| comics (코믹픽) | http://localhost:8401 | `comics-web` | 이 컴퓨터 (streamlit) |
+
+폴더와 포트는 [demo.conf](demo.conf). 사이트 포트는 각 사이트 저장소의 기본값과 같아야 한다 (demo.sh 는 docker 사이트의
+포트를 바꾸지 않고, 그 포트로 켜졌는지만 본다).
+
+## 시연 날
+
+```bash
+cd ~/Github_Projects/mySPiKE-demo
+./demo.sh check      # 키·설정 파일, docker, 이미지, 포트 (아래 '키 점검표'). 문제 0 이면 된다
+./demo.sh up         # 전부 켜기 (1분쯤. 일부만: ./demo.sh up wine comics)
+./demo.sh status     # 무엇이 켜져 있는지, 주소, 각 저장소의 커밋
+./demo.sh probe      # (선택) 사이트마다 페이지 추천 하나 + 챗봇 한 마디로 SPiKE 까지 닿는지 (Claude 를 부른다)
+./demo.sh down       # 끝나면 전부 끄기
+```
+
+브라우저에서 들어갈 계정 (비밀번호는 README 에 적지 않는다. 적힌 파일만):
+
+| 사이트 | 학습 데이터 속 사람으로 보기 | 비밀번호가 있는 곳 |
+|---|---|---|
+| interior | 이메일 로그인: 시연 회원 20명 (리뷰어가 연결됨) | `interior/interior-data/out/backend/demo_accounts.csv` |
+| supplement | 로그인 화면의 '데이터셋(아마존) 사용자로 로그인'에서 고르기 (amazon1~3) | `supplement-web/api/data/amazon/demo_users.json` |
+| wine | 아이디 = 데이터셋 사용자 ID (예: USR_1000004) | `wine-web/lingering/docker-compose.yml` 머리말 (공용 시연 비밀번호) |
+| comics | 로그인 → '데이터 속 실제 독자로 체험' | 없음 |
+
+## 처음 한 번 준비
+
+1. 저장소들을 `~/Github_Projects/` 아래에 둔다 (위 표). 다른 곳이면 `demo.conf` 를 고친다.
+2. 키·설정 파일을 채운다 (아래 '키 점검표'). 값은 git 에 올리지 않는다.
+3. docker 이미지를 만든다: `./demo.sh build` (interior 는 처음에 몇 분). 사이트 코드나 포트, interior-web 의
+   `.env.local` 을 바꾼 뒤에도 그 사이트만 다시: `./demo.sh build interior`
+4. `./demo.sh check` 가 문제 0 이 될 때까지.
+
+## 키 점검표
+
+`./demo.sh check` 가 아래를 본다. 값은 보이지 않고 있는지·맞는지만 본다. ✗ 는 시연이 안 되는 것, △ 는 그 기능만 꺼지는 것.
+
+| 무엇 | 어디 | 누가 쓰나 | 없으면 |
+|---|---|---|---|
+| SPiKE 사이트 키 (사이트마다 하나) | `mySPiKE-serving/configs/keys.json` (`python tools/make_key.py` 로 만듦) | demo.sh 가 켤 때 그 사이트에만 넘김 | ✗ 사이트가 SPiKE 없이 뜬다 (대체 목록) |
+| Claude 키, 작업 공간 ID | `~/.config/anthropic/env` (`export ANTHROPIC_API_KEY=…`, `export ANTHROPIC_WORKSPACE_ID=…`) | 에이전트, comics·wine·supplement 의 챗봇 | ✗ 챗봇·에이전트가 추천하지 못한다 |
+| interior 서버 키들 | `interior/interior-api/.env` (`POSTGRES_PASSWORD`, `ANTHROPIC_API_KEY`, `INTERIOR_INTERNAL_TOKEN`) | interior 서버·사진 분석 워커 | ✗ |
+| interior 웹 설정 | `interior/interior-web/.env.local` (빌드할 때 들어감) | interior 웹 | ✗ |
+| wine 설정 | `wine-web/lingering/.streamlit/secrets.toml` | wine 앱 | ✗ |
+| interior 데이터 | `interior/interior-data/out/` (상품·리뷰어·시연 회원) | interior 서버 | ✗ |
+| wine 구글 로그인 | `secrets.toml` 의 `[auth]` (client_id, client_secret, `redirect_uri = http://localhost:8301/oauth2callback`) | wine | △ 아이디 로그인만 |
+| interior 구글 로그인 | `.env.local` `NEXT_PUBLIC_GOOGLE_CLIENT_ID` = `interior-api/.env` `INTERIOR_GOOGLE_CLIENT_IDS` (같은 값) | interior | △ |
+| interior 카카오 로그인 | `interior-api/.env` `INTERIOR_KAKAO_APP_ID`, `INTERIOR_KAKAO_REST_API_KEY`, `INTERIOR_KAKAO_CLIENT_SECRET`, `INTERIOR_KAKAO_ADMIN_KEY`, `INTERIOR_KAKAO_WEB_REDIRECT_URIS` (`http://localhost:8101/auth/kakao/callback` 포함) | interior | △ |
+| interior 결제 (토스 테스트 키) | `interior-api/.env` `TOSS_SECRET_KEY`, `.env.local` `NEXT_PUBLIC_TOSS_CLIENT_KEY` | interior | △ |
+
+키가 화면·로그에 나오지 않게: demo.sh 는 키를 켤 때 파일에서 읽어 그 프로세스·컨테이너에만 넘기고, `./demo.sh logs` 는
+키 모양 글자를 가린다. 비밀 값은 채팅·문서에 붙여 넣지 않는다.
+
+## 콘솔 등록 (간편 로그인)
+
+구글·카카오 콘솔에 이 컴퓨터의 주소를 등록해야 간편 로그인이 된다. 예전 주소(:8501, :3000)는 지우지 않아도 된다.
+
+**구글 클라우드 콘솔** (wine 과 interior 가 같은 웹 클라이언트를 쓴다)
+
+- API 및 서비스 → 사용자 인증 정보 (새 화면: Google 인증 플랫폼 → 클라이언트) → 웹 클라이언트
+  - 승인된 리디렉션 URI: `http://localhost:8301/oauth2callback` (wine: 구글 화면으로 갔다가 돌아오는 방식)
+  - 승인된 자바스크립트 원본: `http://localhost:8101`, `http://localhost:3000` (interior: 화면 안의 구글 버튼, 3000 은 `npm run dev`)
+- 동의 화면이 "테스트" 상태면 로그인할 구글 계정을 테스트 사용자에 넣는다. 로그인 창의 앱 이름은 프로젝트의 동의 화면 이름.
+- 저장 뒤 적용까지 몇 분 걸릴 수 있다.
+
+**카카오 developers** (interior. 2025-12-03 에 콘솔이 개편되어 예전 안내의 메뉴 위치가 다르다)
+
+- 앱 → 플랫폼 키 → **REST API 키** 상세: 리다이렉트 URI `http://localhost:8101/auth/kakao/callback`,
+  `http://localhost:3000/auth/kakao/callback`. 클라이언트 시크릿을 켰다면 `.env` 에 같은 값 (다르면 KOE010).
+- 카카오 로그인: 사용 ON. 동의항목: 닉네임(필수), 프로필 사진(선택). 동의 목적 예: "서비스 내 회원 이름(닉네임)으로 표시하기
+  위해 사용합니다", "서비스 내 회원 프로필 사진으로 표시하기 위해 사용합니다".
+- "JavaScript SDK 도메인"(예전 '플랫폼 → Web 사이트 도메인')은 필요 없다. interior 는 카카오 JavaScript SDK 를 쓰지 않고,
+  서버가 REST API 키로 로그인 주소를 만든다.
+- 카카오 앱마다 사용자 번호가 달라서, 다른 앱으로 연결했던 카카오 회원은 새 회원으로 잡힌다.
+
+## 장애 연습
+
+SPiKE 쪽이나 사이트의 Claude 가 꺼졌을 때 사이트가 어떻게 버티는지 미리 본다. 한 번에 하나만.
 
 ```bash
 ./demo.sh break mcp      # mcp | agent | agent-claude | key 사이트 | site-claude 사이트
-./demo.sh probe          # 사이트마다 페이지 추천 하나 + 챗봇 한 마디로 지금 상태 보기 (Claude 를 부름)
+./demo.sh probe          # 지금 상태 보기
 ./demo.sh fix            # 되돌리기
-./demo.sh drill          # 정상 + 5가지 경우를 차례로 → 결과표 (약 8분)
+./demo.sh drill          # 정상 + 5가지 경우를 차례로 → 결과표 (약 8분, Claude 를 부른다)
 ```
 
-결과: [docs/outage-drill.md](docs/outage-drill.md). 폴더와 포트는 [demo.conf](demo.conf). 자세한 사용법은 `./demo.sh` (인자 없이).
+결과와 사이트마다 대체하는 모습: [docs/outage-drill.md](docs/outage-drill.md).
+
+## 문제가 생기면
+
+| 보이는 것 | 할 일 |
+|---|---|
+| `포트 … 를 다른 프로그램이 쓰고 있어요` | `./demo.sh status` 로 무엇이 켜져 있는지 보고 `./demo.sh down`. 다른 프로그램이면 그것을 끈다 |
+| `이미지가 없어요` | `./demo.sh build 사이트` |
+| `interior api 가 아직이에요` | 처음 켤 때는 카탈로그를 읽느라 3분쯤 걸린다. `./demo.sh up interior` 를 다시 하거나 `./demo.sh logs interior` |
+| 사이트에 '대체 목록'·"맞춤 추천을 쓸 수 없어서" | SPiKE 쪽이 꺼졌거나 키가 틀림: `./demo.sh status`, `./demo.sh check`, `./demo.sh logs mcp` |
+| 구글 `redirect_uri_mismatch` / `origin_mismatch` | 콘솔에 위 주소를 등록했는지, 몇 분 기다렸는지. 테스트 사용자인지 |
+| 카카오 KOE006 | 콘솔의 REST API 키 리다이렉트 URI 가 다르다 |
+| 카카오 "로그인 정보를 확인할 수 없습니다" (KOE010) | 클라이언트 시크릿 값이 다르다 (콘솔에서 다시 복사). interior 서버 로그에는 카카오 오류 코드가 남지 않는다 |
+| 카카오 KOE101 | REST API 키 값이 다르다 |
+| `.env` 를 고쳤는데 그대로 | `./demo.sh up 사이트` (바뀐 컨테이너를 다시 만든다). interior-web `.env.local` 은 `./demo.sh build interior` 뒤 |
+| 로그 보기 | `./demo.sh logs mcp` (a2a, comics, interior, supplement, wine). 파일은 `/tmp/mySPiKE-demo` |
+
+## 명령 한눈에
+
+`./demo.sh` (인자 없이) 가 사용법을 보여 준다: `up`, `down`, `status`, `check`, `build`, `logs`, `break`, `fix`, `probe`, `drill`.
