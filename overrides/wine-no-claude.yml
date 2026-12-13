@@ -1,0 +1,7 @@
+# 장애 연습 "사이트의 Claude 없음" (demo.sh break site-claude wine): 앱이 Claude 키를 읽는 secrets.toml 을 빼고
+# config.toml 만 연결한다 (환경 변수 ANTHROPIC_API_KEY 는 demo.sh 가 넘기지 않는다). 이 동안 구글 로그인도 꺼진다
+# (아이디 로그인은 된다). 경로는 wine-web/lingering/docker-compose.yml 기준.
+services:
+  app:
+    volumes: !override
+      - ./.streamlit/config.toml:/app/.streamlit/config.toml:ro

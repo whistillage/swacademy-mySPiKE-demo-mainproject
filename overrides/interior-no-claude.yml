@@ -1,0 +1,6 @@
+# 장애 연습 "사이트의 Claude 없음" (demo.sh break site-claude interior): 서버가 .env 에서 읽는 Claude 키를 비운다.
+# 쇼핑 도우미가 꺼진 채로 뜬다. 사진 분석 워커는 그대로 둔다. 경로는 interior-api/compose.yaml 기준.
+services:
+  api:
+    environment:
+      ANTHROPIC_API_KEY: ""

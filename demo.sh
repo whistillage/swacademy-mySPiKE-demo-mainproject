@@ -8,6 +8,13 @@
 #   ./demo.sh build [이름…]   docker 사이트의 이미지를 다시 만든다 (코드나 포트를 바꾼 뒤)
 #   ./demo.sh logs 이름       최근 로그 (mcp, a2a, comics, wine, supplement, interior). 키 모양 글자는 가린다
 #
+#   장애 연습 (한 번에 하나):
+#   ./demo.sh break 경우 [사이트]  mcp | agent | agent-claude | key 사이트 | site-claude 사이트
+#                             (MCP 끄기, 에이전트 끄기, 에이전트를 Claude 키 없이, 사이트에 틀린 SPiKE 키, 사이트를 Claude 키 없이)
+#   ./demo.sh fix             되돌리기
+#   ./demo.sh probe [사이트…]  사이트마다 페이지 추천 하나와 챗봇 한 마디로 지금 상태를 본다 (Claude 를 부른다)
+#   ./demo.sh drill [사이트…]  정상 + 5가지 경우를 차례로 내고 probe → 결과표 (/tmp/mySPiKE-demo/drill-*.md)
+#
 # 이름: spike, interior, supplement, wine, comics. 폴더·포트는 demo.conf.
 # 키는 실행할 때 파일에서 읽어 해당 프로세스·컨테이너에만 넘긴다. 화면·로그에 쓰지 않는다.
 #   SPiKE 사이트 키 = mySPiKE-serving/configs/keys.json (사이트마다 하나)
@@ -88,6 +95,15 @@ spike_up() {
   ( load_anthropic
     start_proc_checked a2a "$A2A_PORT" "$SERVING_DIR" .venv/bin/python a2a_server.py \
         --host 0.0.0.0 --port "$A2A_PORT" --mcp-url "http://127.0.0.1:$MCP_PORT/mcp" ) || return 1
+  wait_spike
+}
+start_a2a_nokey() {  # 장애 연습: 에이전트를 Claude 키 없이 (에이전트는 켜지지만 추천하지 못한다고 답한다)
+  ( unset ANTHROPIC_API_KEY ANTHROPIC_WORKSPACE_ID
+    start_proc_checked a2a "$A2A_PORT" "$SERVING_DIR" .venv/bin/python a2a_server.py \
+        --host 0.0.0.0 --port "$A2A_PORT" --mcp-url "http://127.0.0.1:$MCP_PORT/mcp" )
+  wait_http "http://127.0.0.1:$A2A_PORT/.well-known/agent-card.json" 60 || { warn "A2A 에이전트가 켜지지 않았어요"; return 1; }
+}
+wait_spike() {
   local i
   for ((i = 0; i < 120; i++)); do port_open "$MCP_PORT" && break; sleep 1; done
   port_open "$MCP_PORT" || { warn "MCP 가 켜지지 않았어요: ./demo.sh logs mcp"; return 1; }
@@ -97,12 +113,33 @@ spike_up() {
 }
 spike_down() { proc_stop a2a; proc_stop mcp; say "SPiKE 서버 꺼짐"; }
 
-# 사이트 컨테이너에 넘기는 SPiKE 주소와 키 (부른 서브셸에서만)
-spike_env_for_container() {
-  export SPIKE_KEY; SPIKE_KEY=$(site_key "$1")
+# 장애 연습 스위치 (break 가 정한다): 이 사이트를 틀린 SPiKE 키로 / Claude 키 없이 켠다
+WRONG_KEY_SITE=""
+NO_CLAUDE_SITE=""
+
+# 사이트에 넘기는 SPiKE 키 (부른 서브셸에서만)
+export_site_key() {
+  export SPIKE_KEY
+  if [ "$WRONG_KEY_SITE" = "$1" ]; then SPIKE_KEY="spk_${1}_wrong0000000000000000000000"; return; fi
+  SPIKE_KEY=$(site_key "$1")
   [ -n "$SPIKE_KEY" ] || warn "$1: SPiKE 키가 없어요 (configs/keys.json). 사이트는 SPiKE 없이 켜진다"
+}
+# 사이트에 넘기는 Claude 키 (장애 연습 중인 사이트에는 넘기지 않는다)
+site_anthropic() {
+  if [ "$NO_CLAUDE_SITE" = "$1" ]; then unset ANTHROPIC_API_KEY ANTHROPIC_WORKSPACE_ID; else load_anthropic; fi
+}
+spike_env_for_container() {
+  export_site_key "$1"
   export SPIKE_MCP_URL="http://host.docker.internal:$MCP_PORT/mcp"
   export SPIKE_AGENT_URL="http://host.docker.internal:$A2A_PORT/"
+}
+# 사이트의 compose 파일 (+ Claude 키 없이 켤 때 파일 속 키를 가리는 덧씌우기: overrides/)
+compose_files() {
+  local base=$1 site=$2
+  printf '%s\n' -f "$base"
+  if [ "$NO_CLAUDE_SITE" = "$site" ] && [ -f "$HERE/overrides/$site-no-claude.yml" ]; then
+    printf '%s\n' -f "$HERE/overrides/$site-no-claude.yml"
+  fi
 }
 
 # ---------- 사이트: 켜기 (기다리지 않음) ----------
@@ -112,27 +149,28 @@ need_images() {  # 사이트 이미지…: 없으면 build 를 안내하고 실�
   [ -z "$missing" ] && return 0
   warn "$s: 이미지가 없어요:$missing → ./demo.sh build $s"; return 1
 }
-compose_up() {  # 사이트 폴더 서비스…
-  local s=$1 dir=$2; shift 2
-  (cd "$dir" && docker compose up -d --no-build "$@") > "$LOG_DIR/$s.compose.log" 2>&1 \
+compose_up() {  # 사이트 폴더 compose파일 서비스…  (설정·환경 변수가 바뀌었으면 compose 가 컨테이너를 다시 만든다)
+  local s=$1 dir=$2 file=$3 files; shift 3
+  mapfile -t files < <(compose_files "$file" "$s")
+  (cd "$dir" && docker compose "${files[@]}" up -d --no-build "$@") > "$LOG_DIR/$s.compose.log" 2>&1 \
       || { warn "$s: docker compose up 실패: $LOG_DIR/$s.compose.log"; tail -5 "$LOG_DIR/$s.compose.log" | mask; return 1; }
 }
 start_interior() {
   need_images interior interior-api-api interior-api-worker interior-api-web || return 1
   # Claude 키 등은 interior-api/.env 에서 compose 가 읽는다
-  ( spike_env_for_container interior; compose_up interior "$INTERIOR_DIR" )
+  ( spike_env_for_container interior; compose_up interior "$INTERIOR_DIR" compose.yaml )
 }
 start_supplement() {
   need_images supplement oni-api oni-web || return 1
-  ( load_anthropic; spike_env_for_container supplement; compose_up supplement "$SUPPLEMENT_DIR" api web )
+  ( site_anthropic supplement; spike_env_for_container supplement; compose_up supplement "$SUPPLEMENT_DIR" docker-compose.yml api web )
 }
 start_wine() {
   need_images wine seollem-app || return 1
-  ( load_anthropic; spike_env_for_container wine; compose_up wine "$WINE_DIR" db app )
+  ( site_anthropic wine; spike_env_for_container wine; compose_up wine "$WINE_DIR" docker-compose.yml db app )
 }
 start_comics() {  # docker 가 아니라 이 컴퓨터에서 바로 켠다 (SPiKE 는 127.0.0.1 로)
-  ( load_anthropic
-    export SPIKE_KEY; SPIKE_KEY=$(site_key comics)
+  ( site_anthropic comics
+    export_site_key comics
     export SPIKE_MCP_URL="http://127.0.0.1:$MCP_PORT/mcp" SPIKE_AGENT_URL="http://127.0.0.1:$A2A_PORT/"
     start_proc_checked comics "$COMICS_WEB_PORT" "$COMICS_DIR" .venv/bin/streamlit run app.py \
         --server.port "$COMICS_WEB_PORT" --server.headless true )
@@ -186,7 +224,11 @@ build_site() {
 row() { printf '%s\t%s\t%s\t%s\n' "$@"; }
 up_or_down() { [[ $(http_code "$1") =~ ^[23] ]] && echo "켜짐" || echo "꺼짐"; }
 port_state() { port_open "$1" && echo "켜짐" || echo "꺼짐"; }
-status() { status_rows | column -t -s $'\t'; say ""; say "로그: $LOG_DIR (./demo.sh logs 이름)"; }
+status() {
+  status_rows | column -t -s $'\t'; say ""
+  [ -s "$LOG_DIR/broken" ] && say "장애 연습 중: $(cat "$LOG_DIR/broken") → 되돌리기: ./demo.sh fix"
+  say "로그: $LOG_DIR (./demo.sh logs 이름)"
+}
 status_rows() {
   local mcp a2a
   proc_alive mcp && port_open "$MCP_PORT" && mcp="켜짐" || mcp="꺼짐"
@@ -248,6 +290,155 @@ logs() {
   esac
 }
 
+# ---------- 장애 연습: 한 번에 하나만 ----------
+BROKEN="$LOG_DIR/broken"
+CASES="mcp agent agent-claude key site-claude"
+broken_now() { [ -s "$BROKEN" ] && cat "$BROKEN"; }
+case_name() {
+  case $1 in
+    none) echo "정상" ;;
+    mcp) echo "MCP 서버 꺼짐" ;;
+    agent) echo "A2A 에이전트 꺼짐" ;;
+    agent-claude) echo "에이전트의 Claude 없음" ;;
+    key) echo "사이트 키 틀림" ;;
+    site-claude) echo "사이트의 Claude 없음" ;;
+  esac
+}
+health_url() {
+  case $1 in
+    interior)   echo "http://127.0.0.1:$INTERIOR_API_PORT/actuator/health" ;;
+    supplement) echo "http://127.0.0.1:$SUPPLEMENT_API_PORT/health" ;;
+    wine)       echo "http://127.0.0.1:$WINE_WEB_PORT/_stcore/health" ;;
+    comics)     echo "http://127.0.0.1:$COMICS_WEB_PORT/_stcore/health" ;;
+  esac
+}
+restart_site() {  # 사이트를 지금 스위치대로 다시 켜고 기다린다 (docker 사이트는 compose 가 바뀐 컨테이너만 다시 만든다)
+  [ "$1" = comics ] && proc_stop comics
+  "start_$1" && wait_site "$1"
+}
+break_case() {  # 경우 [사이트]
+  local c=$1 s=${2:-}
+  if [ -n "$(broken_now)" ]; then warn "이미 장애 연습 중: $(broken_now) → 먼저 ./demo.sh fix"; return 1; fi
+  case $c in
+    mcp|agent|agent-claude) s="" ;;
+    key|site-claude)
+      case $s in interior|supplement|wine|comics) ;; *) warn "사이트를 함께 주세요 (예: ./demo.sh break $c wine)"; return 2 ;; esac ;;
+    *) warn "경우: $CASES"; return 2 ;;
+  esac
+  echo "$c${s:+ $s}" > "$BROKEN"     # 다시 켜다 실패해도 fix 로 되돌릴 수 있게 먼저 적는다
+  case $c in
+    mcp)          proc_stop mcp ;;
+    agent)        proc_stop a2a ;;
+    agent-claude) proc_stop a2a; start_a2a_nokey || return 1 ;;
+    key)          WRONG_KEY_SITE=$s; restart_site "$s" > /dev/null || return 1 ;;
+    site-claude)  NO_CLAUDE_SITE=$s; restart_site "$s" > /dev/null || return 1 ;;
+  esac
+  say "장애: $(case_name "$c")${s:+ ($s)}. 되돌리기: ./demo.sh fix"
+}
+fix_case() {
+  local c s
+  read -r c s < <(broken_now) || { say "장애 연습 중이 아니에요"; return 0; }
+  WRONG_KEY_SITE=""; NO_CLAUDE_SITE=""
+  case $c in
+    mcp|agent)    spike_up > /dev/null || return 1 ;;
+    agent-claude) proc_stop a2a; spike_up > /dev/null || return 1 ;;
+    key|site-claude) restart_site "$s" > /dev/null || return 1 ;;
+  esac
+  rm -f "$BROKEN"
+  say "되돌림: $(case_name "$c")${s:+ ($s)}"
+}
+
+# ---------- 점검: 사이트마다 페이지 추천 하나 + 챗봇 한 마디 (Claude 를 부른다) ----------
+log_lines() { if [ -f "$1" ]; then wc -l < "$1"; else echo 0; fi; }
+spike_calls() {  # 점검 전 MCP·A2A 로그 줄 수 → 그 뒤에 들어온 요청 (HTTP 상태별 횟수, 에이전트의 답 종류)
+  local m a st
+  m=$(tail -n +$(($1 + 1)) "$LOG_DIR/mcp.log" 2>/dev/null | grep -oE '"POST /mcp HTTP/1.1" [0-9]+' \
+      | awk '{print $NF}' | sort | uniq -c | awk '{printf "%s×%s ", $2, $1}')
+  a=$(tail -n +$(($2 + 1)) "$LOG_DIR/a2a.log" 2>/dev/null | grep -oE '"POST / HTTP/1.1" [0-9]+' \
+      | awk '{print $NF}' | sort | uniq -c | awk '{printf "%s×%s ", $2, $1}')
+  st=$(tail -n +$(($2 + 1)) "$LOG_DIR/a2a.log" 2>/dev/null | grep -oE '요청 [^ ]+ 대화 [^ ]+ 작업 [^ :]+: [A-Za-z_]+( [A-Za-z_]+)?' \
+      | sed -E 's/.*: //' | sort | uniq -c | awk '{c=$1; $1=""; printf "%s×%s, ", substr($0, 2), c}')
+  printf 'MCP %s· A2A %s%s' "${m:-0 }" "${a:-0 }" "${st:+(${st%, })}"
+}
+probe_one() {  # 사이트 → 화면에 몇 줄, $PROBE_OUT 에 JSON 한 줄 (경우 = $PROBE_CASE)
+  local s=$1 m0 a0 json envs err="$LOG_DIR/probe-$1.err"
+  if ! [[ $(http_code "$(health_url "$s")") =~ ^[23] ]]; then warn "$s: 꺼져 있어 건너뜀"; return 1; fi
+  m0=$(log_lines "$LOG_DIR/mcp.log"); a0=$(log_lines "$LOG_DIR/a2a.log")
+  case $s in
+    comics)  # 켜진 comics 프로세스와 같은 SPiKE·Claude 환경 변수로 사이트 코드를 부른다 (값은 보이지 않는다)
+      mapfile -t envs < <(tr '\0' '\n' < "/proc/$(proc_pid comics)/environ" | grep -E '^(SPIKE_|ANTHROPIC_)')
+      json=$(cd "$COMICS_DIR" && env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "${envs[@]}" \
+             .venv/bin/python "$HERE/probe/comics.py" 2> "$err") ;;
+    wine)       json=$(cd "$WINE_DIR" && docker compose exec -T app python - < "$HERE/probe/wine.py" 2> "$err") ;;
+    supplement) json=$(cd "$SUPPLEMENT_DIR" && docker compose exec -T api python - < "$HERE/probe/supplement.py" 2> "$err") ;;
+    interior)   json=$(python3 "$HERE/probe/interior.py" "http://127.0.0.1:$INTERIOR_API_PORT" \
+                       "$INTERIOR_DIR/../interior-data/out/backend" 2> "$err") ;;
+  esac
+  json=$(printf '%s\n' "$json" | grep '^{' | tail -1)
+  [ -n "$json" ] || { warn "$s: 점검 스크립트가 실패했어요 ($err)"; json="{\"site\": \"$s\", \"error\": true}"; }
+  python3 - "$json" "$(spike_calls "$m0" "$a0")" "${PROBE_CASE:-none}" "$(case_name "${PROBE_CASE:-none}")" \
+      "${PROBE_OUT:-$LOG_DIR/probe.jsonl}" <<'PY'
+import json, sys
+r, calls, case, case_name, out = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
+r.update(case=case, case_name=case_name, calls=calls)
+with open(out, "a", encoding="utf-8") as f:
+    f.write(json.dumps(r, ensure_ascii=False) + "\n")
+p, c = r.get("page") or {}, r.get("chat") or {}
+print(f"[{r['site']}] 페이지: {'SPiKE' if p.get('spike') else '대체'} ({p.get('note', '점검 실패')})")
+if c:
+    print(f"    챗봇: {c['by']} · SPiKE 도구: {c['spike_tool']} · 카드 {c['cards']} · {c['s']}초")
+    print(f"    답: {' '.join(str(c['reply']).split())[:90]}")
+print(f"    SPiKE 쪽 기록: {calls}")
+PY
+}
+probe() {
+  local s sites=("$@"); [ $# -eq 0 ] && sites=("${SITES[@]}")
+  [ -n "$(broken_now)" ] && say "(장애 연습 중: $(broken_now))"
+  for s in "${sites[@]}"; do probe_one "$s"; done
+}
+
+# ---------- 장애 연습 전체: 정상 + 5가지 경우, 결과표 ----------
+drill_table() {  # jsonl → 마크다운 표
+  python3 - "$1" <<'PY'
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8") if l.strip()]
+print("| 경우 | 사이트 | 페이지 추천 | 챗봇 | SPiKE 도구 결과 | 카드 | 시간 | SPiKE 쪽 기록 | 챗봇의 답 (앞부분) |")
+print("|---|---|---|---|---|---|---|---|---|")
+for r in rows:
+    p, c = r.get("page") or {}, r.get("chat") or {}
+    cell = lambda x: str(x).replace("|", "/").replace("\n", " ")
+    print("| " + " | ".join(cell(x) for x in [
+        r["case_name"], r["site"], ("SPiKE · " if p.get("spike") else "대체 · ") + p.get("note", "점검 실패"),
+        c.get("by", "-"), c.get("spike_tool", "-"), c.get("cards", "-"), f"{c['s']}초" if c else "-", r["calls"],
+        " ".join(str(c.get("reply", "")).split())[:70]]) + " |")
+PY
+}
+drill() {
+  local s c sites=("$@") out
+  [ $# -eq 0 ] && sites=("${SITES[@]}")
+  [ -z "$(broken_now)" ] || { warn "장애 연습 중이에요: 먼저 ./demo.sh fix"; return 1; }
+  for s in "${sites[@]}"; do
+    [[ $(http_code "$(health_url "$s")") =~ ^[23] ]] || { warn "$s 가 꺼져 있어요: 먼저 ./demo.sh up"; return 1; }
+  done
+  out="$LOG_DIR/drill-$(date +%Y%m%d-%H%M%S)"; export PROBE_OUT="$out.jsonl"; : > "$PROBE_OUT"
+  say "== 정상"; PROBE_CASE=none probe "${sites[@]}"
+  for c in mcp agent agent-claude; do
+    say "== $(case_name "$c")"; break_case "$c" || return 1
+    PROBE_CASE=$c probe "${sites[@]}"
+    fix_case || return 1
+    say "  (사이트가 SPiKE 를 '꺼짐'으로 기억하는 시간 30초를 기다림)"; sleep 35
+  done
+  for c in key site-claude; do
+    for s in "${sites[@]}"; do
+      say "== $(case_name "$c"): $s"; break_case "$c" "$s" || return 1
+      PROBE_CASE=$c probe_one "$s"
+      fix_case || return 1
+    done
+  done
+  drill_table "$PROBE_OUT" > "$out.md"
+  say ""; say "결과표: $out.md"
+}
+
 # ---------- 이름 고르기 ----------
 pick() {  # 인자 → 사이트 목록 (spike 는 빼고). 이름이 틀리면 실패
   local a
@@ -272,6 +463,7 @@ case $cmd in
     if [ $# -eq 0 ]; then
       for s in "${SITES[@]}"; do stop_site "$s"; done
       spike_down
+      rm -f "$BROKEN"
     else
       for s in $sites; do stop_site "$s"; done
       [[ " $* " == *" spike "* ]] && spike_down
@@ -283,5 +475,9 @@ case $cmd in
     [ $# -eq 0 ] && sites="interior supplement wine"
     rc=0; for s in $sites; do build_site "$s" || rc=1; done; exit $rc ;;
   logs)   logs "${1:-}" ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  break)  break_case "${1:-}" "${2:-}" ;;
+  fix)    fix_case ;;
+  probe)  sites=$(pick "$@") || exit 2; probe $sites ;;
+  drill)  sites=$(pick "$@") || exit 2; drill $sites ;;
+  *) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

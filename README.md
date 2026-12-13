@@ -10,4 +10,13 @@ SPiKE 추천 서버(MCP 9301)와 추천 에이전트(A2A 9302), 사이트 넷(in
 ./demo.sh down           # 전부 끄기 (일부만: ./demo.sh down wine)
 ```
 
-폴더와 포트는 [demo.conf](demo.conf). 자세한 사용법은 `./demo.sh` (인자 없이).
+장애 연습 (한 번에 하나):
+
+```bash
+./demo.sh break mcp      # mcp | agent | agent-claude | key 사이트 | site-claude 사이트
+./demo.sh probe          # 사이트마다 페이지 추천 하나 + 챗봇 한 마디로 지금 상태 보기 (Claude 를 부름)
+./demo.sh fix            # 되돌리기
+./demo.sh drill          # 정상 + 5가지 경우를 차례로 → 결과표 (약 8분)
+```
+
+결과: [docs/outage-drill.md](docs/outage-drill.md). 폴더와 포트는 [demo.conf](demo.conf). 자세한 사용법은 `./demo.sh` (인자 없이).
