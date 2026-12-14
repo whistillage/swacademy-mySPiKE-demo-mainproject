@@ -325,6 +325,8 @@ check() {
   done
   k=$(site_key demo); [ -n "$k" ]; mark $? "SPiKE 키: demo (숫자 상세 화면)" \
       "mySPiKE-serving 에서 python tools/make_key.py demo comics interior_dining interior_room supplement wine"
+  "$HERE/tools/sync_clients.sh" --check > /dev/null 2>&1; mark $? "SPiKE 클라이언트: 사이트 네 곳의 spike_client.py 가 원본과 같음" \
+      "tools/sync_clients.sh 로 다시 복사"
   has_var "$ANTHROPIC_ENV" ANTHROPIC_API_KEY; mark $? "Claude 키 (에이전트·comics·wine·supplement)" "$ANTHROPIC_ENV 에 export ANTHROPIC_API_KEY=…"
   has_var "$ANTHROPIC_ENV" ANTHROPIC_WORKSPACE_ID; mark $? "Claude 작업 공간 ID" "$ANTHROPIC_ENV 에 export ANTHROPIC_WORKSPACE_ID=…"
   for k in POSTGRES_PASSWORD ANTHROPIC_API_KEY INTERIOR_INTERNAL_TOKEN; do

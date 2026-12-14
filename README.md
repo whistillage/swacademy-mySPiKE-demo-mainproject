@@ -142,3 +142,7 @@ SPiKE 쪽이나 사이트의 Claude 가 꺼졌을 때 사이트가 어떻게 버
 ## 명령 한눈에
 
 `./demo.sh` (인자 없이) 가 사용법을 보여 준다: `up`, `down`, `status`, `check`, `build`, `logs`, `break`, `fix`, `probe`, `drill`.
+
+**SPiKE 클라이언트 맞추기**: 파이썬 사이트 네 곳(comics, wine, supplement, 숫자 상세 화면)의 `spike_client.py` 는
+mySPiKE-serving 의 `clients/spike_client.py` 를 그대로 복사한 것이다. 원본을 고친 뒤 `tools/sync_clients.sh` 로 다시
+복사한다 (`--check` 는 같은지만 보고, `./demo.sh check` 도 본다). 사이트의 복사본은 고치지 않는다.
