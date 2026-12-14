@@ -107,6 +107,7 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
       SPRING_PROFILES_ACTIVE: devlogin
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"   # 메일 키가 없어도 상태 검사가 통과하게 (메일 보내기만 꺼짐)
       DB_URL: jdbc:postgresql://postgres:5432/interior
       DB_PASSWORD: ${INTERIOR_DB_PASSWORD:-interior}
       REDIS_HOST: redis

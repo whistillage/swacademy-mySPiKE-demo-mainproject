@@ -72,7 +72,7 @@ probe 점검·drill).
 
 ## 새 컴퓨터에서 (처음 한 번)
 
-필요한 것: docker (Docker Desktop 또는 docker 엔진 + compose), git, 인터넷, Claude API 키 하나.
+필요한 것: docker (Docker Desktop 또는 docker 엔진 + compose), git, 인터넷, Claude API 키 하나 (작업 공간에 묶이지 않은 키면 작업 공간 ID 도).
 
 1. 이 저장소를 받고, 나머지 저장소를 그 옆에 나란히 받는다.
    ```bash
@@ -84,7 +84,7 @@ probe 점검·drill).
    (`mySPiKE/data`), SPiKE 키 (`mySPiKE-serving/configs/keys.json`, `mySPiKE-demo/keys/`), comics·interior 데이터.
 3. Claude 키를 넣는다.
    ```bash
-   cd mySPiKE-demo && cp .env.example .env    # .env 의 ANTHROPIC_API_KEY= 뒤에 키를 넣는다
+   cd mySPiKE-demo && cp .env.example .env    # .env 에 ANTHROPIC_API_KEY (키가 작업 공간에 묶이지 않았으면 ANTHROPIC_WORKSPACE_ID 도)
    ```
 4. 켠다. 처음에는 이미지를 만들고 (몇 분), supplement 가 리뷰 원본을 받느라 더 걸린다.
    ```bash
@@ -108,7 +108,7 @@ probe 점검·drill).
 
 | 무엇 | 어디 | 누가 쓰나 | 없으면 |
 |---|---|---|---|
-| Claude 키 | 이 저장소의 `.env` 의 `ANTHROPIC_API_KEY` (`.env.example` 을 복사) | 에이전트, 사이트 넷의 챗봇, interior 사진 분석 | ✗ 챗봇·에이전트가 추천하지 못한다 |
+| Claude 키 | 이 저장소의 `.env` 의 `ANTHROPIC_API_KEY` (+ 작업 공간에 묶이지 않은 키면 `ANTHROPIC_WORKSPACE_ID`) | 에이전트, 사이트 넷의 챗봇, interior 사진 분석 | ✗ 챗봇·에이전트가 추천하지 못한다 |
 | SPiKE 키 목록 | `mySPiKE-serving/configs/keys.json` (데이터 zip) | SPiKE 서버 | ✗ 사이트가 SPiKE 없이 뜬다 (대체 목록) |
 | 사이트마다 SPiKE 키 | 이 저장소의 `keys/*.env` (데이터 zip, 위와 같은 키. [keys/README.md](keys/README.md)) | 그 사이트 (interior 는 내부 토큰도) | ✗ compose 가 켜지지 않는다 |
 | SPiKE 키 `demo` (모든 도메인) | `keys.json` 의 `demo` | 숫자 상세 화면 | ✗ 숫자 상세 화면이 MCP 에 닿지 않는다 |
