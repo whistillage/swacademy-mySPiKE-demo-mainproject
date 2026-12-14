@@ -1,6 +1,8 @@
 explain_view/.venv/
 __pycache__/
 
-# compose 가 읽는 키 (tools/make_env.sh 가 만든다)
+# 키 (git 에 올리지 않는다): Claude 키 (.env), 사이트마다 SPiKE 키 (keys/*.env, 데이터 zip 에 들어 있다)
 .env
 .env.bak
+keys/*.env
+keys/*.bak

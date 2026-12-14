@@ -4,8 +4,8 @@ SPiKE 추천 서버 둘과 사이트 넷을 docker 로 한 번에 켜고 끈다.
 이 저장소의 [compose.yaml](compose.yaml) 하나가 전부를 켠다 (`docker compose up -d`). [demo.sh](demo.sh) 는 그 위에
 기다리기, 상태 표, 시연 전 점검, 장애 연습을 더한다.
 
-> 이 문서는 **개발한 컴퓨터 기준**이다 (저장소·데이터·키가 이미 준비되어 있음). 새 컴퓨터에서 받아 켜는 순서는
-> 시연 마무리 작업에서 따로 정리한다.
+> 새 컴퓨터에서 처음 켜는 순서는 아래 [새 컴퓨터에서](#새-컴퓨터에서-처음-한-번): 저장소와 데이터 zip 을 받고, Claude 키
+> 한 줄을 넣고, `docker compose up -d`.
 
 ```
 사이트 (docker)                               SPiKE (mySPiKE-serving, docker)
@@ -70,15 +70,37 @@ probe 점검·drill).
 - 테스트 (가짜 SPiKE MCP 서버로, 실제 서버 없이. 화면 전체는 Streamlit `AppTest`):
   `cd explain_view && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest`
 
-## 처음 한 번 준비
+## 새 컴퓨터에서 (처음 한 번)
 
-1. 저장소들을 `~/Github_Projects/` 아래에 둔다 (위 표). 다른 곳이면 `demo.conf` 를 고친다.
-2. 키·설정 파일을 채운다 (아래 '키 점검표'). 값은 git 에 올리지 않는다.
-3. compose 가 읽는 `.env` 를 만든다: `tools/make_env.sh` (SPiKE 사이트 키와 Claude 키를 위 파일들에서 옮긴다. 값은
-   보이지 않는다. 키 파일을 바꾸면 다시). `./demo.sh up` 은 `.env` 가 없으면 이것을 먼저 부른다.
-4. docker 이미지를 만든다: `./demo.sh build` (interior 는 처음에 몇 분. 안 해도 `up` 이 처음에 만든다). 사이트 코드나
-   interior-web 의 `.env.local` 을 바꾼 뒤에는 그 사이트만 다시: `./demo.sh build interior`
-5. `./demo.sh check` 가 문제 0 이 될 때까지.
+필요한 것: docker (Docker Desktop 또는 docker 엔진 + compose), git, 인터넷, Claude API 키 하나.
+
+1. 이 저장소를 받고, 나머지 저장소를 그 옆에 나란히 받는다.
+   ```bash
+   mkdir -p ~/Github_Projects && cd ~/Github_Projects
+   git clone https://github.com/whistillage/swacademy-mySPiKE-demo-mainproject.git mySPiKE-demo
+   mySPiKE-demo/tools/clone_all.sh        # mySPiKE, mySPiKE-serving, comics-web, supplement-web, wine-web, interior/…
+   ```
+2. 데이터 zip 을 받아 같은 폴더(`~/Github_Projects`)에서 푼다. 각 저장소의 제자리에 들어간다: SPiKE 학습 묶음
+   (`mySPiKE/data`), SPiKE 키 (`mySPiKE-serving/configs/keys.json`, `mySPiKE-demo/keys/`), comics·interior 데이터.
+3. Claude 키를 넣는다.
+   ```bash
+   cd mySPiKE-demo && cp .env.example .env    # .env 의 ANTHROPIC_API_KEY= 뒤에 키를 넣는다
+   ```
+4. 켠다. 처음에는 이미지를 만들고 (몇 분), supplement 가 리뷰 원본을 받느라 더 걸린다.
+   ```bash
+   docker compose up -d        # 또는 ./demo.sh up (기다렸다가 주소와 상태 표를 보여 준다)
+   ```
+5. 브라우저: interior http://localhost:8101, supplement http://localhost:8201, wine http://localhost:8301,
+   comics http://localhost:8401. 끄기: `docker compose down` (DB 의 데이터는 남는다).
+
+간편 로그인(구글·카카오), interior 결제, wine 와인 소식은 키 파일이 없으면 그 기능만 꺼진다. 시연 계정 로그인은 된다 (위 표).
+
+## 개발한 컴퓨터에서 키가 바뀌었을 때
+
+- SPiKE 키를 새로 만들었으면 (`mySPiKE-serving` 의 `python tools/make_key.py`): `tools/make_env.sh` 로 `keys/` 를 다시 만든다.
+  Claude 키 파일(`demo.conf` 의 `ANTHROPIC_ENV`)이 있으면 `.env` 도 그것으로 다시 만든다. 값은 화면에 쓰지 않는다.
+- 데이터 zip 다시 만들기: `tools/make_data_zip.sh 출력.zip` (이미 있는 파일에는 쓰지 않는다. Claude 키는 넣지 않는다).
+- 사이트 코드나 interior-web 의 `.env.local` 을 바꾼 뒤: `./demo.sh build 사이트` 뒤 `./demo.sh up 사이트`.
 
 ## 키 점검표
 
@@ -86,22 +108,22 @@ probe 점검·drill).
 
 | 무엇 | 어디 | 누가 쓰나 | 없으면 |
 |---|---|---|---|
-| SPiKE 사이트 키 (사이트마다 하나) | `mySPiKE-serving/configs/keys.json` (`python tools/make_key.py` 로 만듦) | `.env` 를 거쳐 그 사이트에만 넘김 | ✗ 사이트가 SPiKE 없이 뜬다 (대체 목록) |
-| SPiKE 키 `demo` (모든 도메인) | 같은 파일 (`python tools/make_key.py demo comics interior_dining interior_room supplement wine`) | 숫자 상세 화면 | ✗ 숫자 상세 화면이 MCP 에 닿지 않는다 |
-| Claude 키, 작업 공간 ID | `~/.config/anthropic/env` (`export ANTHROPIC_API_KEY=…`, `export ANTHROPIC_WORKSPACE_ID=…`) | 에이전트, comics·wine·supplement 의 챗봇 | ✗ 챗봇·에이전트가 추천하지 못한다 |
-| interior 서버 키들 | `interior/interior-api/.env` (`POSTGRES_PASSWORD`, `ANTHROPIC_API_KEY`, `INTERIOR_INTERNAL_TOKEN`) | interior 서버·사진 분석 워커 | ✗ |
-| interior 웹 설정 | `interior/interior-web/.env.local` (빌드할 때 들어감) | interior 웹 | ✗ |
-| wine 설정 | `wine-web/lingering/.streamlit/secrets.toml` | wine 앱 | ✗ |
-| interior 데이터 | `interior/interior-data/out/` (상품·리뷰어·시연 회원) | interior 서버 | ✗ |
+| Claude 키 | 이 저장소의 `.env` 의 `ANTHROPIC_API_KEY` (`.env.example` 을 복사) | 에이전트, 사이트 넷의 챗봇, interior 사진 분석 | ✗ 챗봇·에이전트가 추천하지 못한다 |
+| SPiKE 키 목록 | `mySPiKE-serving/configs/keys.json` (데이터 zip) | SPiKE 서버 | ✗ 사이트가 SPiKE 없이 뜬다 (대체 목록) |
+| 사이트마다 SPiKE 키 | 이 저장소의 `keys/*.env` (데이터 zip, 위와 같은 키. [keys/README.md](keys/README.md)) | 그 사이트 (interior 는 내부 토큰도) | ✗ compose 가 켜지지 않는다 |
+| SPiKE 키 `demo` (모든 도메인) | `keys.json` 의 `demo` | 숫자 상세 화면 | ✗ 숫자 상세 화면이 MCP 에 닿지 않는다 |
+| 데이터 | `mySPiKE/data`, `comics-web/data`, `interior/interior-data/out/`, `interior/interior-api/data/` (데이터 zip) | SPiKE 서버, comics, interior | ✗ |
+| interior 서버 키들 | `interior/interior-api/.env` (팀 공유 시트) | interior 간편 로그인·결제 | △ |
+| interior 웹 설정 | `interior/interior-web/.env.local` (빌드할 때 들어감) | interior 구글 로그인 버튼, 개발용 로그인 | △ |
+| wine 설정 | `wine-web/lingering/.streamlit/secrets.toml` | wine 구글 로그인 | △ 아이디 로그인만 |
 | wine 구글 로그인 | `secrets.toml` 의 `[auth]` (client_id, client_secret, `redirect_uri = http://localhost:8301/oauth2callback`) | wine | △ 아이디 로그인만 |
 | interior 구글 로그인 | `.env.local` `NEXT_PUBLIC_GOOGLE_CLIENT_ID` = `interior-api/.env` `INTERIOR_GOOGLE_CLIENT_IDS` (같은 값) | interior | △ |
 | interior 카카오 로그인 | `interior-api/.env` `INTERIOR_KAKAO_APP_ID`, `INTERIOR_KAKAO_REST_API_KEY`, `INTERIOR_KAKAO_CLIENT_SECRET`, `INTERIOR_KAKAO_ADMIN_KEY`, `INTERIOR_KAKAO_WEB_REDIRECT_URIS` (`http://localhost:8101/auth/kakao/callback` 포함) | interior | △ |
 | interior 결제 (토스 테스트 키) | `interior-api/.env` `TOSS_SECRET_KEY`, `.env.local` `NEXT_PUBLIC_TOSS_CLIENT_KEY` | interior | △ |
 
-| compose 가 읽는 키 | 이 저장소의 `.env` (`tools/make_env.sh` 가 위 두 줄의 파일에서 만듦, git 에 없음) | compose | ✗ (`up` 이 없으면 만든다. 키 파일과 다르면 check 가 알린다) |
-
-키가 화면·로그에 나오지 않게: `.env` 를 만들 때와 켤 때 값을 화면에 쓰지 않고, compose 가 그 키를 쓰는 컨테이너에만
-넘긴다. `./demo.sh logs` 는 키 모양 글자를 가린다. 비밀 값은 채팅·문서에 붙여 넣지 않는다.
+키가 화면·로그에 나오지 않게: 키 파일을 만들 때와 켤 때 값을 화면에 쓰지 않고, compose 가 그 키를 쓰는 컨테이너에만
+넘긴다. `./demo.sh logs` 는 키 모양 글자를 가린다. 비밀 값은 채팅·문서에 붙여 넣지 않는다. Claude 키는 git 에도 데이터
+zip 에도 넣지 않는다. SPiKE 키는 데이터 zip 에만 있다 (각자 자기 컴퓨터에서 켠 SPiKE 서버에만 통한다).
 
 ## 콘솔 등록 (간편 로그인)
 
@@ -150,7 +172,7 @@ SPiKE 쪽이나 사이트의 Claude 가 꺼졌을 때 사이트가 어떻게 버
 | 카카오 KOE006 | 콘솔의 REST API 키 리다이렉트 URI 가 다르다 |
 | 카카오 "로그인 정보를 확인할 수 없습니다" (KOE010) | 클라이언트 시크릿 값이 다르다 (콘솔에서 다시 복사). interior 서버 로그에는 카카오 오류 코드가 남지 않는다 |
 | 카카오 KOE101 | REST API 키 값이 다르다 |
-| 키 파일을 고쳤는데 그대로 | `tools/make_env.sh` 뒤 `./demo.sh up` (바뀐 컨테이너를 다시 만든다). interior-web `.env.local` 은 `./demo.sh build interior` 뒤 |
+| 키를 고쳤는데 그대로 | `.env` 나 `keys/` 를 고친 뒤 `./demo.sh up` (바뀐 컨테이너를 다시 만든다). interior-web `.env.local` 은 `./demo.sh build interior` 뒤 |
 | 로그 보기 | `./demo.sh logs mcp` (a2a, comics, interior, supplement, wine, explain). docker 밖의 기록은 `/tmp/mySPiKE-demo` |
 
 ## 명령 한눈에

@@ -6,8 +6,11 @@
 #           wine        http://localhost:8301     (DB 8302)
 #           comics      http://localhost:8401
 # 저장소들은 이 저장소 옆에 나란히 둔다 (../mySPiKE-serving, ../interior/interior-api 등). 다른 곳이면 .env 에서 바꾼다.
-# 키는 이 폴더의 .env 에서 읽는다 (tools/make_env.sh 가 만든다, git 에 없음). 사이트 저장소의 키 파일(interior-api/.env,
-# wine .streamlit/secrets.toml 등)도 있으면 그대로 읽는다.
+# 키 (모두 git 에 없음):
+#   .env          Claude 키 (.env.example 을 복사해 한 줄 채운다). 에이전트와 사이트 넷의 챗봇, interior 사진 분석이 쓴다
+#   keys/*.env    사이트마다 SPiKE 사이트 키 (+ interior 내부 토큰). 데이터 zip 에 들어 있다
+#   ../mySPiKE-serving/configs/keys.json   SPiKE 서버가 받는 키 목록 (keys/ 와 같은 키). 데이터 zip 에 들어 있다
+# 간편 로그인·결제 키(interior-api/.env, wine .streamlit/secrets.toml 등)는 있으면 읽고, 없으면 그 기능만 꺼진다.
 #
 # 사이트의 서비스는 각 사이트 저장소의 compose 파일과 같은 설정이다. 이름만 앞에 사이트 이름을 붙였고 (interior 와
 # supplement 가 둘 다 api, web 이라), 사이트마다 따로 둔 네트워크에서는 원래 이름(api, db …)으로 서로 부른다.
@@ -96,11 +99,13 @@ services:
     image: interior-api-api
     ports: ["8102:8080"]
     env_file:
-      - path: ${INTERIOR_API_DIR:-../interior/interior-api}/.env      # Claude·결제·로그인 키 (아래가 같은 이름을 덮어쓴다)
+      - path: ${INTERIOR_API_DIR:-../interior/interior-api}/.env      # 결제·로그인 키 (선택. 아래가 같은 이름을 덮어쓴다)
         required: false
+      - keys/interior.env                                              # SPIKE_KEY, INTERIOR_INTERNAL_TOKEN
     environment:
       <<: *spike-site
-      SPIKE_KEY: ${SPIKE_KEY_INTERIOR:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
       SPRING_PROFILES_ACTIVE: devlogin
       DB_URL: jdbc:postgresql://postgres:5432/interior
       DB_PASSWORD: ${INTERIOR_DB_PASSWORD:-interior}
@@ -133,8 +138,10 @@ services:
       dockerfile: ../interior-api/Dockerfile.worker   # interior-data 폴더 기준 (두 저장소는 나란히 있다)
     image: interior-api-worker
     env_file:
-      - path: ${INTERIOR_API_DIR:-../interior/interior-api}/.env      # ANTHROPIC_API_KEY, INTERIOR_INTERNAL_TOKEN
-        required: false
+      - keys/interior.env                                              # INTERIOR_INTERNAL_TOKEN (서버와 같은 값)
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
     volumes:
       - ${INTERIOR_API_DIR:-../interior/interior-api}/data/photos:/data/photos
     networks: {interior: {}}
@@ -162,9 +169,9 @@ services:
     env_file:
       - path: ${SUPPLEMENT_DIR:-../supplement-web}/api/.env          # 소셜 로그인·실제 결제 키 (선택)
         required: false
+      - keys/supplement.env                                            # SPIKE_KEY
     environment:
       <<: *spike-site
-      SPIKE_KEY: ${SPIKE_KEY_SUPPLEMENT:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
       DATABASE_URL: sqlite:////app/var/service.db
@@ -229,9 +236,9 @@ services:
     env_file:
       - path: ${WINE_DIR:-../wine-web/lingering}/.env                # 선택: 네이버 뉴스 키 등
         required: false
+      - keys/wine.env                                                  # SPIKE_KEY
     environment:
       <<: *spike-site
-      SPIKE_KEY: ${SPIKE_KEY_WINE:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
       DATABASE_URL: postgresql://seollem:seollem@db:5432/seollem
@@ -250,9 +257,9 @@ services:
   comics:
     build: ${COMICS_DIR:-../comics-web}
     image: myspike/comics
+    env_file: [keys/comics.env]                                        # SPIKE_KEY
     environment:
       <<: *spike-site
-      SPIKE_KEY: ${SPIKE_KEY_COMICS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
     volumes:

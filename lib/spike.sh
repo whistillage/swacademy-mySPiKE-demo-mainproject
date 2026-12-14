@@ -20,10 +20,17 @@ services_of() {  # 이름 → compose 서비스들
 app_service() {  # 사이트 → SPiKE 키와 Claude 키를 받는 서비스 (장애 연습은 이것만 다시 만든다)
   case $1 in interior) echo interior-api ;; supplement) echo supplement-api ;; wine) echo wine-app ;; comics) echo comics ;; esac
 }
-need_env() {  # compose 가 읽는 .env (키): 없으면 만든다
+need_env() {  # compose 가 읽는 키 파일: keys/ 가 없으면 keys.json 에서 만들고, .env 가 없으면 알린다
+  local s
+  for s in "${SITES[@]}"; do
+    [ -f "$HERE/keys/$s.env" ] && continue
+    say "  keys/ 가 없어 만들어요 (tools/make_env.sh)"
+    "$HERE/tools/make_env.sh" > /dev/null || { warn "keys/ 를 만들지 못했어요: 데이터 zip 을 풀었는지 보세요"; return 1; }
+    break
+  done
   [ -f "$HERE/.env" ] && return 0
-  say "  .env 가 없어 만들어요 (tools/make_env.sh)"
-  "$HERE/tools/make_env.sh" > /dev/null || { warn ".env 를 만들지 못했어요: tools/make_env.sh"; return 1; }
+  if [ -f "$ANTHROPIC_ENV" ]; then "$HERE/tools/make_env.sh" > /dev/null && return 0; fi
+  warn ".env 가 없어요: cp .env.example .env 하고 Claude 키를 넣으세요"; return 1
 }
 
 # ---------- SPiKE 서버 ----------

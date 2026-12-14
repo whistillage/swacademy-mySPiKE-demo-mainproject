@@ -51,9 +51,7 @@ line(api.get("TOSS_SECRET_KEY") and web.get("NEXT_PUBLIC_TOSS_CLIENT_KEY"), "int
      "interior-api/.env TOSS_SECRET_KEY, interior-web/.env.local NEXT_PUBLIC_TOSS_CLIENT_KEY")
 PY
 }
-env_fresh() {  # .env 가 지금 키 파일들로 만든 것과 같은지 (값은 보이지 않는다)
-  [ -f "$HERE/.env" ] && cmp -s <("$HERE/tools/make_env.sh" --stdout 2>/dev/null) "$HERE/.env"
-}
+opt() { if [ "$1" = 0 ]; then say "  ✓ $2"; ok=$((ok + 1)); else say "  △ $2 → $3"; warn=$((warn + 1)); fi; }
 has_var() { grep -Eq "^[[:space:]]*(export[[:space:]]+)?$2[[:space:]]*=[[:space:]]*[\"']?[^\"'[:space:]]" "$1" 2>/dev/null; }
 check() {
   say "키·설정 파일"
@@ -61,22 +59,19 @@ check() {
   command -v python3 > /dev/null; mark $? "python3 (키 파일을 읽는 데 쓴다)" "python3 를 설치"
   [ -d "$SPIKE_DATA_DIR" ]; mark $? "SPiKE 학습 묶음 폴더 ($SPIKE_DATA_DIR)" "데이터 zip 을 풀거나 demo.conf 의 SPIKE_DATA_DIR"
   [ -d "$COMICS_DIR/data" ]; mark $? "comics 데이터 (comics-web/data)" "데이터 zip 을 풀기"
+  [ -d "$INTERIOR_DATA_DIR/out/backend" ]; mark $? "interior 데이터 (interior-data/out)" "데이터 zip 을 풀기"
   for s in "${SITES[@]}"; do
-    k=$(site_key "$s"); [ -n "$k" ]; mark $? "SPiKE 키: $s" "mySPiKE-serving 에서 python tools/make_key.py"
+    k=$(site_key "$s"); [ -n "$k" ]; mark $? "SPiKE 키: $s (mySPiKE-serving/configs/keys.json)" "데이터 zip 을 풀기"
   done
-  k=$(site_key demo); [ -n "$k" ]; mark $? "SPiKE 키: demo (숫자 상세 화면)" \
-      "mySPiKE-serving 에서 python tools/make_key.py demo comics interior_dining interior_room supplement wine"
+  k=$(site_key demo); [ -n "$k" ]; mark $? "SPiKE 키: demo (숫자 상세 화면)" "데이터 zip 을 풀기"
+  "$HERE/tools/make_env.sh" --check > /dev/null 2>&1; mark $? "keys/ (사이트마다 SPiKE 키): keys.json 과 같음" "tools/make_env.sh"
+  has_var "$HERE/.env" ANTHROPIC_API_KEY; mark $? "Claude 키 (.env 의 ANTHROPIC_API_KEY)" "cp .env.example .env 하고 키를 넣기"
   "$HERE/tools/sync_clients.sh" --check > /dev/null 2>&1; mark $? "SPiKE 클라이언트: 사이트 네 곳의 spike_client.py 가 원본과 같음" \
       "tools/sync_clients.sh 로 다시 복사"
-  has_var "$ANTHROPIC_ENV" ANTHROPIC_API_KEY; mark $? "Claude 키 (에이전트·comics·wine·supplement)" "$ANTHROPIC_ENV 에 export ANTHROPIC_API_KEY=…"
-  has_var "$ANTHROPIC_ENV" ANTHROPIC_WORKSPACE_ID; mark $? "Claude 작업 공간 ID" "$ANTHROPIC_ENV 에 export ANTHROPIC_WORKSPACE_ID=…"
-  env_fresh; mark $? ".env (compose 가 읽는 키): 키 파일들과 같음" "tools/make_env.sh"
-  for k in POSTGRES_PASSWORD ANTHROPIC_API_KEY INTERIOR_INTERNAL_TOKEN; do
-    has_var "$INTERIOR_DIR/.env" "$k"; mark $? "interior-api/.env: $k" "팀 공유 시트(interior-env-keys)"
-  done
-  [ -f "$INTERIOR_WEB_DIR/.env.local" ]; mark $? "interior-web/.env.local (구글 로그인 등, 이미지 만들 때 들어감)" ".env.example 을 복사"
-  [ -f "$WINE_DIR/.streamlit/secrets.toml" ]; mark $? "wine .streamlit/secrets.toml (구글 로그인)" "secrets.toml.example 을 복사"
-  [ -d "$INTERIOR_DATA_DIR/out/backend" ]; mark $? "interior-data/out (상품·리뷰어 데이터)" "interior-api README '팀원 셋업'"
+  say "간편 로그인·결제 키 파일 (선택: 없으면 그 기능만 꺼진다)"
+  [ -f "$INTERIOR_DIR/.env" ]; opt $? "interior-api/.env (카카오·구글 로그인, 토스 결제)" "팀 공유 시트(interior-env-keys)"
+  [ -f "$INTERIOR_WEB_DIR/.env.local" ]; opt $? "interior-web/.env.local (구글 로그인 버튼, 개발용 로그인, 이미지 만들 때 들어감)" ".env.example 을 복사"
+  [ -f "$WINE_DIR/.streamlit/secrets.toml" ]; opt $? "wine .streamlit/secrets.toml (구글 로그인)" "secrets.toml.example 을 복사"
   say "간편 로그인·결제 (선택: 없으면 그 기능만 꺼진다)"
   local kind label hint
   while IFS='|' read -r kind label hint; do
