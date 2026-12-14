@@ -20,7 +20,7 @@ top = items.sort_values("n_ratings", ascending=False).index
 s = spike.similar_scores(top[0], top[:300])
 if s is not None:
     note = "SPiKE 점수"
-elif not spike.enabled():
+elif not spike.KEY:
     note = "SPiKE 키 없음: 맛·품종·산지로만"
 else:
     note = "SPiKE 에 닿지 않음: 맛·품종·산지로만"
