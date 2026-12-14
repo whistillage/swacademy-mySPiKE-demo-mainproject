@@ -1,2 +1,6 @@
 explain_view/.venv/
 __pycache__/
+
+# compose 가 읽는 키 (tools/make_env.sh 가 만든다)
+.env
+.env.bak

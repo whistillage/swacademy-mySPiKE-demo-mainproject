@@ -1,0 +1,58 @@
+# mySPiKE 시연을 한 번에 켠다: docker compose up -d --build
+#   spike-mcp   SPiKE MCP 서버  http://localhost:9301/mcp
+#   spike-a2a   SPiKE 추천 에이전트 (A2A)  http://localhost:9302/
+#   comics      comics 사이트  http://localhost:8401
+#
+# 저장소들은 이 저장소 옆에 나란히 둔다 (../mySPiKE-serving, ../comics-web). 다른 곳이면 .env 에서 바꾼다.
+# 키는 .env 에서 읽는다 (tools/make_env.sh 가 만든다, git 에 없음). 값의 모양은 .env.example.
+name: myspike
+
+services:
+  spike-mcp:
+    build: ${SERVING_DIR:-../mySPiKE-serving}
+    image: myspike/serving
+    # 다른 컨테이너가 이 이름으로 부른다 (MCP 서버는 모르는 Host 이름을 막는다)
+    command: [python, mcp_server.py, --transport, http, --host, 0.0.0.0, --port, "9301",
+              --allow-host, spike-mcp, --allow-host, host.docker.internal]
+    volumes:
+      - ${SPIKE_DATA_DIR:-../mySPiKE/data}:/data:ro
+      - ${SPIKE_KEYS_FILE:-../mySPiKE-serving/configs/keys.json}:/app/configs/keys.json:ro
+    ports: ["9301:9301"]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 9301), 2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  spike-a2a:
+    build: ${SERVING_DIR:-../mySPiKE-serving}   # spike-mcp 와 같은 이미지 (두 번째는 캐시로 바로 끝난다)
+    image: myspike/serving
+    command: [python, a2a_server.py, --host, 0.0.0.0, --port, "9302", --mcp-url, "http://spike-mcp:9301/mcp"]
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
+    volumes:
+      - ${SPIKE_KEYS_FILE:-../mySPiKE-serving/configs/keys.json}:/app/configs/keys.json:ro
+    ports: ["9302:9302"]
+    depends_on:
+      spike-mcp: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9302/.well-known/agent-card.json', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  comics:
+    build: ${COMICS_DIR:-../comics-web}
+    image: myspike/comics
+    environment:
+      SPIKE_MCP_URL: http://spike-mcp:9301/mcp
+      SPIKE_AGENT_URL: http://spike-a2a:9302/
+      SPIKE_KEY: ${SPIKE_KEY_COMICS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
+    volumes:
+      - ${COMICS_DATA_DIR:-../comics-web/data}:/data
+    ports: ["8401:8401"]
+    depends_on:
+      spike-a2a: {condition: service_healthy}
