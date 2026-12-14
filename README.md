@@ -57,6 +57,8 @@ cd ~/Github_Projects/mySPiKE-demo
 - 추천 목록과 카드의 이유, 상품을 고르면: 점수의 몫 (손님 고유 / 기록의 상품 고유·글 / 속성의 고유·글 / 2단계, 합 100%),
   몫이 큰 좋아한 상품과 경로, 같은 속성 근거의 후보 (몫, 가중치, 고르는 순서), 카드에 인용한 구절의 영어 원문.
 - MCP `recommend` 를 `explain: "detail"` 로 부른다. 키는 `keys.json` 의 사이트 `demo` (모든 도메인).
+- 테스트 (가짜 SPiKE MCP 서버로, 실제 서버 없이. 화면 전체는 Streamlit `AppTest`):
+  `cd explain_view && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest`
 
 ## 처음 한 번 준비
 
