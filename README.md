@@ -35,6 +35,9 @@ cd ~/Github_Projects/mySPiKE-demo
 ./demo.sh down       # 끝나면 전부 끄기
 ```
 
+`demo.sh` 는 명령을 고르는 부분만 있고, 실제 일은 `lib/` 의 파일이 한다 (common 작은 도구, proc 프로세스, spike SPiKE 서버,
+sites 사이트 켜기·끄기, status 상태·로그, check 시연 전 점검, outage 장애 연습, probe 점검·drill).
+
 브라우저에서 들어갈 계정 (비밀번호는 README 에 적지 않는다. 적힌 파일만):
 
 | 사이트 | 학습 데이터 속 사람으로 보기 | 비밀번호가 있는 곳 |
