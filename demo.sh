@@ -317,6 +317,8 @@ has_var() { grep -Eq "^[[:space:]]*(export[[:space:]]+)?$2[[:space:]]*=[[:space:
 check() {
   say "키·설정 파일"
   local s k
+  [ -x "$SERVING_DIR/.venv/bin/python" ]; mark $? "mySPiKE-serving 의 .venv (SPiKE 키를 읽고 서버를 켜는 데 쓴다)" \
+      "mySPiKE-serving 에서 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
   for s in "${SITES[@]}"; do
     k=$(site_key "$s"); [ -n "$k" ]; mark $? "SPiKE 키: $s" "mySPiKE-serving 에서 python tools/make_key.py"
   done
