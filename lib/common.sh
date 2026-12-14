@@ -16,13 +16,13 @@ wait_http() {  # 주소 초: 200~399 가 올 때까지 기다린다
   done
   return 1
 }
-load_anthropic() { [ -f "$ANTHROPIC_ENV" ] && { set -a; . "$ANTHROPIC_ENV"; set +a; }; }
 site_key() {  # 사이트 이름 → SPiKE 키 (없으면 빈 줄). 출력은 변수로만 받는다
-  (cd "$SERVING_DIR" && .venv/bin/python -c '
-import sys
-from serving.keys import read_keys
-k = [s.key for s in read_keys().sites if s.site == sys.argv[1]]
-print(k[0] if k else "")' "$1" 2>/dev/null)
+  python3 -c '
+import json, sys
+try:
+    print(json.load(open(sys.argv[1], encoding="utf-8"))["keys"].get(sys.argv[2], {}).get("key", ""))
+except (OSError, ValueError, KeyError, AttributeError):
+    print("")' "$SERVING_DIR/configs/keys.json" "$1" 2>/dev/null
 }
 mask() { sed -E 's/spk_[A-Za-z0-9_-]+/spk_***/g; s/sk-ant-[A-Za-z0-9_-]+/sk-ant-***/g'; }
 commit_of() {  # 폴더 → "짧은커밋 [수정 있음] [안 올린 커밋 N]"

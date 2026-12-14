@@ -1,6 +1,6 @@
 """comics 점검: 페이지 추천과 챗봇 한 마디를 사이트 코드 그대로 부른다 (사이트가 켜진 것과 같은 환경 변수로).
 
-comics-web 폴더에서 그 .venv 의 python 으로 실행한다 (demo.sh probe). 결과는 JSON 한 줄. 키는 쓰지 않는다.
+comics 컨테이너 안에서 실행한다 (demo.sh probe: docker compose exec -T comics python -). 결과는 JSON 한 줄. 키는 쓰지 않는다.
 학습 데이터의 독자로 묻는다: 페이지 = SPiKE recommend (MCP), 챗봇 = 사이트 Claude → ask_spike (A2A).
 """
 import json

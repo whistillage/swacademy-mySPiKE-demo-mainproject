@@ -2,34 +2,32 @@
 # demo.sh 가 불러 쓰는 파일: 점검(probe)과 장애 연습 전체(drill)
 
 # ---------- 점검: 사이트마다 페이지 추천 하나 + 챗봇 한 마디 (Claude 를 부른다) ----------
-log_lines() { if [ -f "$1" ]; then wc -l < "$1"; else echo 0; fi; }
-spike_calls() {  # 점검 전 MCP·A2A 로그 줄 수 → 그 뒤에 들어온 요청 (HTTP 상태별 횟수, 에이전트의 답 종류)
-  local m a st
-  m=$(tail -n +$(($1 + 1)) "$LOG_DIR/mcp.log" 2>/dev/null | grep -oE '"POST /mcp HTTP/1.1" [0-9]+' \
+now_utc() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }
+spike_calls() {  # 점검 시작 시각 → 그 뒤에 MCP·A2A 에 들어온 요청 (HTTP 상태별 횟수, 에이전트의 답 종류)
+  local m a st alog
+  m=$(dc logs --no-log-prefix --since "$1" spike-mcp 2>/dev/null | grep -oE '"POST /mcp HTTP/1.1" [0-9]+' \
       | awk '{print $NF}' | sort | uniq -c | awk '{printf "%s×%s ", $2, $1}')
-  a=$(tail -n +$(($2 + 1)) "$LOG_DIR/a2a.log" 2>/dev/null | grep -oE '"POST / HTTP/1.1" [0-9]+' \
+  alog=$(dc logs --no-log-prefix --since "$1" spike-a2a 2>/dev/null)
+  a=$(printf '%s\n' "$alog" | grep -oE '"POST / HTTP/1.1" [0-9]+' \
       | awk '{print $NF}' | sort | uniq -c | awk '{printf "%s×%s ", $2, $1}')
-  st=$(tail -n +$(($2 + 1)) "$LOG_DIR/a2a.log" 2>/dev/null | grep -oE '요청 [^ ]+ 대화 [^ ]+ 작업 [^ :]+: [A-Za-z_]+( [A-Za-z_]+)?' \
+  st=$(printf '%s\n' "$alog" | grep -oE '요청 [^ ]+ 대화 [^ ]+ 작업 [^ :]+: [A-Za-z_]+( [A-Za-z_]+)?' \
       | sed -E 's/.*: //' | sort | uniq -c | awk '{c=$1; $1=""; printf "%s×%s, ", substr($0, 2), c}')
   printf 'MCP %s· A2A %s%s' "${m:-0 }" "${a:-0 }" "${st:+(${st%, })}"
 }
 probe_one() {  # 사이트 → 화면에 몇 줄, $PROBE_OUT 에 JSON 한 줄 (경우 = $PROBE_CASE)
-  local s=$1 m0 a0 json envs err="$LOG_DIR/probe-$1.err"
+  local s=$1 t0 json err="$LOG_DIR/probe-$1.err"
   if ! [[ $(http_code "$(health_url "$s")") =~ ^[23] ]]; then warn "$s: 꺼져 있어 건너뜀"; return 1; fi
-  m0=$(log_lines "$LOG_DIR/mcp.log"); a0=$(log_lines "$LOG_DIR/a2a.log")
-  case $s in
-    comics)  # 켜진 comics 프로세스와 같은 SPiKE·Claude 환경 변수로 사이트 코드를 부른다 (값은 보이지 않는다)
-      mapfile -t envs < <(tr '\0' '\n' < "/proc/$(proc_pid comics)/environ" | grep -E '^(SPIKE_|ANTHROPIC_)')
-      json=$(cd "$COMICS_DIR" && env -i HOME="$HOME" PATH="$PATH" LANG=C.UTF-8 "${envs[@]}" \
-             .venv/bin/python "$HERE/probe/comics.py" 2> "$err") ;;
-    wine)       json=$(cd "$WINE_DIR" && docker compose exec -T app python - < "$HERE/probe/wine.py" 2> "$err") ;;
-    supplement) json=$(cd "$SUPPLEMENT_DIR" && docker compose exec -T api python - < "$HERE/probe/supplement.py" 2> "$err") ;;
+  t0=$(now_utc)
+  case $s in   # 사이트 컨테이너 안에서 사이트 코드를 그대로 부른다 (켜진 것과 같은 환경 변수, 값은 보이지 않는다)
+    comics)     json=$(dc exec -T comics python - < "$HERE/probe/comics.py" 2> "$err") ;;
+    wine)       json=$(dc exec -T wine-app python - < "$HERE/probe/wine.py" 2> "$err") ;;
+    supplement) json=$(dc exec -T supplement-api python - < "$HERE/probe/supplement.py" 2> "$err") ;;
     interior)   json=$(python3 "$HERE/probe/interior.py" "http://127.0.0.1:$INTERIOR_API_PORT" \
                        "$INTERIOR_DATA_DIR/out/backend" 2> "$err") ;;
   esac
   json=$(printf '%s\n' "$json" | grep '^{' | tail -1)
   [ -n "$json" ] || { warn "$s: 점검 스크립트가 실패했어요 ($err)"; json="{\"site\": \"$s\", \"error\": true}"; }
-  python3 - "$json" "$(spike_calls "$m0" "$a0")" "${PROBE_CASE:-none}" "$(case_name "${PROBE_CASE:-none}")" \
+  python3 - "$json" "$(spike_calls "$t0")" "${PROBE_CASE:-none}" "$(case_name "${PROBE_CASE:-none}")" \
       "${PROBE_OUT:-$LOG_DIR/probe.jsonl}" <<'PY'
 import json, sys
 r, calls, case, case_name, out = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]

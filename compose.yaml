@@ -1,23 +1,47 @@
-# mySPiKE 시연을 한 번에 켠다: docker compose up -d --build
-#   spike-mcp   SPiKE MCP 서버  http://localhost:9301/mcp
-#   spike-a2a   SPiKE 추천 에이전트 (A2A)  http://localhost:9302/
-#   comics      comics 사이트  http://localhost:8401
+# mySPiKE 시연을 한 번에 켠다: docker compose up -d --build   (끄기: docker compose down)
+#   SPiKE   spike-mcp   MCP 서버                 http://localhost:9301/mcp
+#           spike-a2a   추천 에이전트 (A2A)       http://localhost:9302/
+#   사이트  interior    웹 http://localhost:8101  (api 8102, DB 8103, redis 8104, 사진 분석 worker)
+#           supplement  웹 http://localhost:8201  (api 8202)
+#           wine        http://localhost:8301     (DB 8302)
+#           comics      http://localhost:8401
+# 저장소들은 이 저장소 옆에 나란히 둔다 (../mySPiKE-serving, ../interior/interior-api 등). 다른 곳이면 .env 에서 바꾼다.
+# 키는 이 폴더의 .env 에서 읽는다 (tools/make_env.sh 가 만든다, git 에 없음). 사이트 저장소의 키 파일(interior-api/.env,
+# wine .streamlit/secrets.toml 등)도 있으면 그대로 읽는다.
 #
-# 저장소들은 이 저장소 옆에 나란히 둔다 (../mySPiKE-serving, ../comics-web). 다른 곳이면 .env 에서 바꾼다.
-# 키는 .env 에서 읽는다 (tools/make_env.sh 가 만든다, git 에 없음). 값의 모양은 .env.example.
+# 사이트의 서비스는 각 사이트 저장소의 compose 파일과 같은 설정이다. 이름만 앞에 사이트 이름을 붙였고 (interior 와
+# supplement 가 둘 다 api, web 이라), 사이트마다 따로 둔 네트워크에서는 원래 이름(api, db …)으로 서로 부른다.
+# SPiKE 는 모든 사이트가 spike 네트워크에서 서비스 이름(spike-mcp, spike-a2a)으로 부른다.
+# DB·redis 와 SPiKE 포트는 이 컴퓨터에서만 열린다 (127.0.0.1).
 name: myspike
 
+x-spike-site: &spike-site                 # 사이트가 SPiKE 를 부르는 주소
+  SPIKE_MCP_URL: http://spike-mcp:9301/mcp
+  SPIKE_AGENT_URL: http://spike-a2a:9302/
+
+networks:
+  spike: {}
+  interior: {}
+  supplement: {}
+  wine: {}
+
+volumes:
+  interior-pgdata: {}
+  supplement-db: {}
+  wine-pgdata: {}
+
 services:
+  # ---------------- SPiKE 서버 ----------------
   spike-mcp:
     build: ${SERVING_DIR:-../mySPiKE-serving}
     image: myspike/serving
     # 다른 컨테이너가 이 이름으로 부른다 (MCP 서버는 모르는 Host 이름을 막는다)
-    command: [python, mcp_server.py, --transport, http, --host, 0.0.0.0, --port, "9301",
-              --allow-host, spike-mcp, --allow-host, host.docker.internal]
+    command: [python, mcp_server.py, --transport, http, --host, 0.0.0.0, --port, "9301", --allow-host, spike-mcp]
     volumes:
       - ${SPIKE_DATA_DIR:-../mySPiKE/data}:/data:ro
       - ${SPIKE_KEYS_FILE:-../mySPiKE-serving/configs/keys.json}:/app/configs/keys.json:ro
-    ports: ["9301:9301"]
+    ports: ["127.0.0.1:9301:9301"]
+    networks: [spike]
     healthcheck:
       test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 9301), 2)"]
       interval: 5s
@@ -33,7 +57,8 @@ services:
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
     volumes:
       - ${SPIKE_KEYS_FILE:-../mySPiKE-serving/configs/keys.json}:/app/configs/keys.json:ro
-    ports: ["9302:9302"]
+    ports: ["127.0.0.1:9302:9302"]
+    networks: [spike]
     depends_on:
       spike-mcp: {condition: service_healthy}
     healthcheck:
@@ -42,17 +67,197 @@ services:
       timeout: 3s
       retries: 30
 
+  # ---------------- interior (interior-api/compose.yaml 과 같은 설정) ----------------
+  interior-postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: interior
+      POSTGRES_USER: interior
+      POSTGRES_PASSWORD: ${INTERIOR_DB_PASSWORD:-interior}
+    ports: ["127.0.0.1:8103:5432"]
+    volumes:
+      - interior-pgdata:/var/lib/postgresql/data
+      - ${INTERIOR_API_DIR:-../interior/interior-api}/scripts/db-init:/docker-entrypoint-initdb.d:ro
+      - ${INTERIOR_API_DIR:-../interior/interior-api}/data:/seed:ro      # interior-db.dump 가 있으면 처음에 복원
+    networks: {interior: {aliases: [postgres]}}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U interior -h 127.0.0.1"]
+      interval: 5s
+      retries: 10
+      start_period: 5m
+
+  interior-redis:
+    image: redis:7
+    ports: ["127.0.0.1:8104:6379"]
+    networks: {interior: {aliases: [redis]}}
+
+  interior-api:
+    build: ${INTERIOR_API_DIR:-../interior/interior-api}
+    image: interior-api-api
+    ports: ["8102:8080"]
+    env_file:
+      - path: ${INTERIOR_API_DIR:-../interior/interior-api}/.env      # Claude·결제·로그인 키 (아래가 같은 이름을 덮어쓴다)
+        required: false
+    environment:
+      <<: *spike-site
+      SPIKE_KEY: ${SPIKE_KEY_INTERIOR:-}
+      SPRING_PROFILES_ACTIVE: devlogin
+      DB_URL: jdbc:postgresql://postgres:5432/interior
+      DB_PASSWORD: ${INTERIOR_DB_PASSWORD:-interior}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      INTERIOR_PHOTO_DIR: /data/photos
+      INTERIOR_SEED_DIR: /data/interior-data/backend
+      INTERIOR_EMBEDDING_DIR: /data/interior-data/backend
+      INTERIOR_REVIEWERS_DIR: /data/interior-data/backend/reviewers
+      INTERIOR_DEMO_ACCOUNTS_FILE: /data/interior-data/backend/demo_accounts.csv
+    volumes:
+      - ${INTERIOR_DATA_OUT:-../interior/interior-data/out}:/data/interior-data:ro
+      - ${INTERIOR_API_DIR:-../interior/interior-api}/data/photos:/data/photos
+    networks:
+      interior: {aliases: [api]}
+      spike: {}
+    depends_on:
+      interior-postgres: {condition: service_healthy}
+      interior-redis: {condition: service_started}
+      spike-a2a: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      retries: 60
+      start_period: 3m
+
+  interior-worker:
+    build:
+      context: ${INTERIOR_DATA_DIR:-../interior/interior-data}
+      dockerfile: ../interior-api/Dockerfile.worker   # interior-data 폴더 기준 (두 저장소는 나란히 있다)
+    image: interior-api-worker
+    env_file:
+      - path: ${INTERIOR_API_DIR:-../interior/interior-api}/.env      # ANTHROPIC_API_KEY, INTERIOR_INTERNAL_TOKEN
+        required: false
+    volumes:
+      - ${INTERIOR_API_DIR:-../interior/interior-api}/data/photos:/data/photos
+    networks: {interior: {}}
+    depends_on:
+      interior-api: {condition: service_healthy}
+      interior-redis: {condition: service_started}
+    restart: unless-stopped
+
+  interior-web:
+    build:
+      context: ${INTERIOR_WEB_DIR:-../interior/interior-web}
+      args:
+        API_ORIGIN: http://api:8080
+    image: interior-api-web
+    ports: ["8101:3000"]
+    networks: {interior: {}}
+    depends_on:
+      interior-api: {condition: service_healthy}
+
+  # ---------------- supplement (supplement-web/docker-compose.yml 과 같은 설정) ----------------
+  supplement-api:
+    build: ${SUPPLEMENT_DIR:-../supplement-web}/api
+    image: oni-api
+    ports: ["8202:8000"]
+    env_file:
+      - path: ${SUPPLEMENT_DIR:-../supplement-web}/api/.env          # 소셜 로그인·실제 결제 키 (선택)
+        required: false
+    environment:
+      <<: *spike-site
+      SPIKE_KEY: ${SPIKE_KEY_SUPPLEMENT:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
+      DATABASE_URL: sqlite:////app/var/service.db
+      WEB_URL: http://localhost:8201
+      PUBLIC_API_URL: http://localhost:8202
+      CORS_ORIGINS: http://localhost:8201,http://127.0.0.1:8201
+      DEV_LOGIN: "1"
+      # 리뷰 본문 원본 (처음 켤 때 한 번 api/data/raw/ 로 받는다). 받지 않으려면 .env 에 REVIEWS_URL= (빈 값)
+      REVIEWS_URL: ${REVIEWS_URL-https://drive.google.com/drive/folders/10FSwIsletz1ZLm-6ou1bOK7EoPOOcMXG}
+    volumes:
+      - supplement-db:/app/var
+      - ${SUPPLEMENT_DIR:-../supplement-web}/api/data/raw:/app/data/raw
+    networks:
+      supplement: {aliases: [api]}
+      spike: {}
+    depends_on:
+      spike-a2a: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30m
+
+  supplement-web:
+    build:
+      context: ${SUPPLEMENT_DIR:-../supplement-web}/web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8202
+    image: oni-web
+    ports: ["8201:3000"]
+    environment:
+      API_URL_INTERNAL: http://api:8000
+    networks: {supplement: {}}
+    depends_on:
+      supplement-api: {condition: service_healthy}
+
+  # ---------------- wine (wine-web/lingering/docker-compose.yml 과 같은 설정) ----------------
+  wine-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: seollem
+      POSTGRES_PASSWORD: seollem
+      POSTGRES_DB: seollem
+    volumes:
+      - ${WINE_DIR:-../wine-web/lingering}/db/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ${WINE_DIR:-../wine-web/lingering}/db/02_trained_users.sql.gz:/docker-entrypoint-initdb.d/02_trained_users.sql.gz:ro
+      - wine-pgdata:/var/lib/postgresql/data
+    ports: ["127.0.0.1:8302:5432"]
+    networks: {wine: {aliases: [db]}}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seollem -d seollem"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  wine-app:
+    build: ${WINE_DIR:-../wine-web/lingering}
+    image: seollem-app
+    ports: ["8301:8080"]
+    env_file:
+      - path: ${WINE_DIR:-../wine-web/lingering}/.env                # 선택: 네이버 뉴스 키 등
+        required: false
+    environment:
+      <<: *spike-site
+      SPIKE_KEY: ${SPIKE_KEY_WINE:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
+      DATABASE_URL: postgresql://seollem:seollem@db:5432/seollem
+      LINGERING_REQUIRE_DB: "1"
+    volumes:
+      - ${WINE_DIR:-../wine-web/lingering}/.streamlit:/app/.streamlit:ro   # config.toml, secrets.toml (구글 로그인)
+    networks:
+      wine: {}
+      spike: {}
+    depends_on:
+      wine-db: {condition: service_healthy}
+      spike-a2a: {condition: service_healthy}
+    restart: unless-stopped
+
+  # ---------------- comics ----------------
   comics:
     build: ${COMICS_DIR:-../comics-web}
     image: myspike/comics
     environment:
-      SPIKE_MCP_URL: http://spike-mcp:9301/mcp
-      SPIKE_AGENT_URL: http://spike-a2a:9302/
+      <<: *spike-site
       SPIKE_KEY: ${SPIKE_KEY_COMICS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_WORKSPACE_ID: ${ANTHROPIC_WORKSPACE_ID:-}
     volumes:
       - ${COMICS_DATA_DIR:-../comics-web/data}:/data
     ports: ["8401:8401"]
+    networks: [spike]
     depends_on:
       spike-a2a: {condition: service_healthy}

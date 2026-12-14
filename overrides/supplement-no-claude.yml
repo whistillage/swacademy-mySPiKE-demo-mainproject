@@ -1,0 +1,6 @@
+# 장애 연습 "사이트의 Claude 없음" (demo.sh break site-claude supplement): AI 영양 도우미의 Claude 키를 비운다.
+# 규칙 도우미가 답한다. compose.yaml 에 덧씌운다.
+services:
+  supplement-api:
+    environment:
+      ANTHROPIC_API_KEY: ""

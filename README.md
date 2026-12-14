@@ -1,42 +1,49 @@
 # mySPiKE 시연 묶음
 
-SPiKE 추천 서버 둘과 사이트 넷을 이 컴퓨터(WSL)에서 한 번에 켜고 끈다. 모두 이 컴퓨터 안에서만 돈다.
+SPiKE 추천 서버 둘과 사이트 넷을 docker 로 한 번에 켜고 끈다. 모두 이 컴퓨터 안에서만 돈다.
+이 저장소의 [compose.yaml](compose.yaml) 하나가 전부를 켠다 (`docker compose up -d`). [demo.sh](demo.sh) 는 그 위에
+기다리기, 상태 표, 시연 전 점검, 장애 연습을 더한다.
 
-> 이 문서는 **개발한 컴퓨터 기준**이다 (저장소·데이터·키·docker 이미지가 이미 준비되어 있음). 다른 환경에서 시연하는
-> 준비(데이터 묶음, git 에 없는 파일, docker 로 환경 정리)는 시연 마무리 작업에서 따로 정리한다.
+> 이 문서는 **개발한 컴퓨터 기준**이다 (저장소·데이터·키가 이미 준비되어 있음). 새 컴퓨터에서 받아 켜는 순서는
+> 시연 마무리 작업에서 따로 정리한다.
 
 ```
-사이트 (docker 또는 이 컴퓨터)                SPiKE (mySPiKE-serving)
-  interior · supplement · wine · comics  ──▶  MCP 서버 9301   페이지 추천 (recommend, score_items …)
-     └ 사이트의 챗봇(사이트의 Claude) ───────▶  A2A 에이전트 9302 → (에이전트의 Claude) → MCP 서버
+사이트 (docker)                               SPiKE (mySPiKE-serving, docker)
+  interior · supplement · wine · comics  ──▶  spike-mcp 9301   페이지 추천 (recommend, score_items …)
+     └ 사이트의 챗봇(사이트의 Claude) ───────▶  spike-a2a 9302 → (에이전트의 Claude) → spike-mcp
 ```
 
-| 이름 | 주소 | 저장소 (`~/Github_Projects/`) | 실행 |
+| 이름 | 주소 | 저장소 (`~/Github_Projects/`) | compose 서비스 |
 |---|---|---|---|
-| SPiKE MCP 서버 | http://localhost:9301/mcp | `mySPiKE-serving` | 이 컴퓨터 (`mcp_server.py`) |
-| SPiKE A2A 에이전트 | http://localhost:9302/ | `mySPiKE-serving` | 이 컴퓨터 (`a2a_server.py`) |
-| interior (룸메이트) | http://localhost:8101 (API 8102, DB 8103, Redis 8104) | `interior/interior-api` (+ `interior-web`, `interior-data`) | docker |
-| supplement (oni) | http://localhost:8201 (API 8202) | `supplement-web` | docker |
-| wine (설렘과 기다림) | http://localhost:8301 (DB 8302) | `wine-web/lingering` | docker |
-| comics (코믹픽) | http://localhost:8401 | `comics-web` | 이 컴퓨터 (streamlit) |
-| 추천 이유 숫자 상세 화면 | http://localhost:8501 | 이 저장소 `explain_view/` | 이 컴퓨터 (streamlit, `./demo.sh up explain`) |
+| SPiKE MCP 서버 | http://localhost:9301/mcp | `mySPiKE-serving` (+ 학습 묶음 `mySPiKE/data`) | `spike-mcp` |
+| SPiKE A2A 에이전트 | http://localhost:9302/ | `mySPiKE-serving` | `spike-a2a` |
+| interior (룸메이트) | http://localhost:8101 (API 8102, DB 8103, Redis 8104) | `interior/interior-api` (+ `interior-web`, `interior-data`) | `interior-*` 다섯 |
+| supplement (oni) | http://localhost:8201 (API 8202) | `supplement-web` | `supplement-api`, `supplement-web` |
+| wine (설렘과 기다림) | http://localhost:8301 (DB 8302) | `wine-web/lingering` | `wine-db`, `wine-app` |
+| comics (코믹픽) | http://localhost:8401 | `comics-web` (+ 데이터 `comics-web/data`) | `comics` |
+| 추천 이유 숫자 상세 화면 | http://localhost:8501 | 이 저장소 `explain_view/` | 없음: 이 컴퓨터에서 (`./demo.sh up explain`) |
 
-폴더와 포트는 [demo.conf](demo.conf). 사이트 포트는 각 사이트 저장소의 기본값과 같아야 한다 (demo.sh 는 docker 사이트의
-포트를 바꾸지 않고, 그 포트로 켜졌는지만 본다).
+- 저장소들은 이 저장소 옆에 나란히 둔다. compose 는 그 자리를 기본값으로 쓰고, demo.sh 는 [demo.conf](demo.conf) 의 폴더를 넘긴다.
+- 사이트의 서비스는 각 사이트 저장소의 compose 파일과 같은 설정이다. 이름만 앞에 사이트 이름을 붙였다 (interior 와
+  supplement 가 둘 다 `api`, `web` 이라). 사이트마다 따로 둔 네트워크 안에서는 원래 이름(`api`, `db` …)으로 부른다.
+- 사이트는 SPiKE 를 서비스 이름(`spike-mcp`, `spike-a2a`)으로 부른다. DB·redis 와 SPiKE 포트는 이 컴퓨터에서만 열린다.
 
 ## 시연 날
 
 ```bash
 cd ~/Github_Projects/mySPiKE-demo
 ./demo.sh check      # 키·설정 파일, docker, 이미지, 포트 (아래 '키 점검표'). 문제 0 이면 된다
-./demo.sh up         # 전부 켜기 (1분쯤. 일부만: ./demo.sh up wine comics)
+./demo.sh up         # 전부 켜기 (1분쯤, 이미지가 없으면 처음에 몇 분. 일부만: ./demo.sh up wine comics)
 ./demo.sh status     # 무엇이 켜져 있는지, 주소, 각 저장소의 커밋
 ./demo.sh probe      # (선택) 사이트마다 페이지 추천 하나 + 챗봇 한 마디로 SPiKE 까지 닿는지 (Claude 를 부른다)
 ./demo.sh down       # 끝나면 전부 끄기
 ```
 
-`demo.sh` 는 명령을 고르는 부분만 있고, 실제 일은 `lib/` 의 파일이 한다 (common 작은 도구, proc 프로세스, spike SPiKE 서버,
-sites 사이트 켜기·끄기, status 상태·로그, check 시연 전 점검, outage 장애 연습, probe 점검·drill).
+demo.sh 없이 `docker compose up -d` / `docker compose down` 만으로도 같다 (키는 `.env`, 아래 '처음 한 번 준비').
+
+`demo.sh` 는 명령을 고르는 부분만 있고, 실제 일은 `lib/` 의 파일이 한다 (common 작은 도구, proc 숫자 상세 화면 프로세스,
+spike docker compose·SPiKE 서버, sites 사이트 켜기·끄기, status 상태·로그, check 시연 전 점검, outage 장애 연습,
+probe 점검·drill).
 
 브라우저에서 들어갈 계정 (비밀번호는 README 에 적지 않는다. 적힌 파일만):
 
@@ -67,9 +74,11 @@ sites 사이트 켜기·끄기, status 상태·로그, check 시연 전 점검, 
 
 1. 저장소들을 `~/Github_Projects/` 아래에 둔다 (위 표). 다른 곳이면 `demo.conf` 를 고친다.
 2. 키·설정 파일을 채운다 (아래 '키 점검표'). 값은 git 에 올리지 않는다.
-3. docker 이미지를 만든다: `./demo.sh build` (interior 는 처음에 몇 분). 사이트 코드나 포트, interior-web 의
-   `.env.local` 을 바꾼 뒤에도 그 사이트만 다시: `./demo.sh build interior`
-4. `./demo.sh check` 가 문제 0 이 될 때까지.
+3. compose 가 읽는 `.env` 를 만든다: `tools/make_env.sh` (SPiKE 사이트 키와 Claude 키를 위 파일들에서 옮긴다. 값은
+   보이지 않는다. 키 파일을 바꾸면 다시). `./demo.sh up` 은 `.env` 가 없으면 이것을 먼저 부른다.
+4. docker 이미지를 만든다: `./demo.sh build` (interior 는 처음에 몇 분. 안 해도 `up` 이 처음에 만든다). 사이트 코드나
+   interior-web 의 `.env.local` 을 바꾼 뒤에는 그 사이트만 다시: `./demo.sh build interior`
+5. `./demo.sh check` 가 문제 0 이 될 때까지.
 
 ## 키 점검표
 
@@ -77,7 +86,7 @@ sites 사이트 켜기·끄기, status 상태·로그, check 시연 전 점검, 
 
 | 무엇 | 어디 | 누가 쓰나 | 없으면 |
 |---|---|---|---|
-| SPiKE 사이트 키 (사이트마다 하나) | `mySPiKE-serving/configs/keys.json` (`python tools/make_key.py` 로 만듦) | demo.sh 가 켤 때 그 사이트에만 넘김 | ✗ 사이트가 SPiKE 없이 뜬다 (대체 목록) |
+| SPiKE 사이트 키 (사이트마다 하나) | `mySPiKE-serving/configs/keys.json` (`python tools/make_key.py` 로 만듦) | `.env` 를 거쳐 그 사이트에만 넘김 | ✗ 사이트가 SPiKE 없이 뜬다 (대체 목록) |
 | SPiKE 키 `demo` (모든 도메인) | 같은 파일 (`python tools/make_key.py demo comics interior_dining interior_room supplement wine`) | 숫자 상세 화면 | ✗ 숫자 상세 화면이 MCP 에 닿지 않는다 |
 | Claude 키, 작업 공간 ID | `~/.config/anthropic/env` (`export ANTHROPIC_API_KEY=…`, `export ANTHROPIC_WORKSPACE_ID=…`) | 에이전트, comics·wine·supplement 의 챗봇 | ✗ 챗봇·에이전트가 추천하지 못한다 |
 | interior 서버 키들 | `interior/interior-api/.env` (`POSTGRES_PASSWORD`, `ANTHROPIC_API_KEY`, `INTERIOR_INTERNAL_TOKEN`) | interior 서버·사진 분석 워커 | ✗ |
@@ -89,8 +98,10 @@ sites 사이트 켜기·끄기, status 상태·로그, check 시연 전 점검, 
 | interior 카카오 로그인 | `interior-api/.env` `INTERIOR_KAKAO_APP_ID`, `INTERIOR_KAKAO_REST_API_KEY`, `INTERIOR_KAKAO_CLIENT_SECRET`, `INTERIOR_KAKAO_ADMIN_KEY`, `INTERIOR_KAKAO_WEB_REDIRECT_URIS` (`http://localhost:8101/auth/kakao/callback` 포함) | interior | △ |
 | interior 결제 (토스 테스트 키) | `interior-api/.env` `TOSS_SECRET_KEY`, `.env.local` `NEXT_PUBLIC_TOSS_CLIENT_KEY` | interior | △ |
 
-키가 화면·로그에 나오지 않게: demo.sh 는 키를 켤 때 파일에서 읽어 그 프로세스·컨테이너에만 넘기고, `./demo.sh logs` 는
-키 모양 글자를 가린다. 비밀 값은 채팅·문서에 붙여 넣지 않는다.
+| compose 가 읽는 키 | 이 저장소의 `.env` (`tools/make_env.sh` 가 위 두 줄의 파일에서 만듦, git 에 없음) | compose | ✗ (`up` 이 없으면 만든다. 키 파일과 다르면 check 가 알린다) |
+
+키가 화면·로그에 나오지 않게: `.env` 를 만들 때와 켤 때 값을 화면에 쓰지 않고, compose 가 그 키를 쓰는 컨테이너에만
+넘긴다. `./demo.sh logs` 는 키 모양 글자를 가린다. 비밀 값은 채팅·문서에 붙여 넣지 않는다.
 
 ## 콘솔 등록 (간편 로그인)
 
@@ -132,15 +143,15 @@ SPiKE 쪽이나 사이트의 Claude 가 꺼졌을 때 사이트가 어떻게 버
 | 보이는 것 | 할 일 |
 |---|---|
 | `포트 … 를 다른 프로그램이 쓰고 있어요` | `./demo.sh status` 로 무엇이 켜져 있는지 보고 `./demo.sh down`. 다른 프로그램이면 그것을 끈다 |
-| `이미지가 없어요` | `./demo.sh build 사이트` |
+| 코드를 고쳤는데 화면이 그대로 | `./demo.sh build 사이트` 뒤 `./demo.sh up 사이트` |
 | `interior api 가 아직이에요` | 처음 켤 때는 카탈로그를 읽느라 3분쯤 걸린다. `./demo.sh up interior` 를 다시 하거나 `./demo.sh logs interior` |
 | 사이트에 '대체 목록'·"맞춤 추천을 쓸 수 없어서" | SPiKE 쪽이 꺼졌거나 키가 틀림: `./demo.sh status`, `./demo.sh check`, `./demo.sh logs mcp` |
 | 구글 `redirect_uri_mismatch` / `origin_mismatch` | 콘솔에 위 주소를 등록했는지, 몇 분 기다렸는지. 테스트 사용자인지 |
 | 카카오 KOE006 | 콘솔의 REST API 키 리다이렉트 URI 가 다르다 |
 | 카카오 "로그인 정보를 확인할 수 없습니다" (KOE010) | 클라이언트 시크릿 값이 다르다 (콘솔에서 다시 복사). interior 서버 로그에는 카카오 오류 코드가 남지 않는다 |
 | 카카오 KOE101 | REST API 키 값이 다르다 |
-| `.env` 를 고쳤는데 그대로 | `./demo.sh up 사이트` (바뀐 컨테이너를 다시 만든다). interior-web `.env.local` 은 `./demo.sh build interior` 뒤 |
-| 로그 보기 | `./demo.sh logs mcp` (a2a, comics, interior, supplement, wine, explain). 파일은 `/tmp/mySPiKE-demo` |
+| 키 파일을 고쳤는데 그대로 | `tools/make_env.sh` 뒤 `./demo.sh up` (바뀐 컨테이너를 다시 만든다). interior-web `.env.local` 은 `./demo.sh build interior` 뒤 |
+| 로그 보기 | `./demo.sh logs mcp` (a2a, comics, interior, supplement, wine, explain). docker 밖의 기록은 `/tmp/mySPiKE-demo` |
 
 ## 명령 한눈에
 

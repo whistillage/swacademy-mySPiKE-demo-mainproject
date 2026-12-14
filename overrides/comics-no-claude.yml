@@ -1,0 +1,6 @@
+# 장애 연습 "사이트의 Claude 없음" (demo.sh break site-claude comics): 챗봇의 Claude 키를 비운다.
+# 챗봇이 꺼진 채로 뜬다. compose.yaml 에 덧씌운다.
+services:
+  comics:
+    environment:
+      ANTHROPIC_API_KEY: ""

@@ -1,6 +1,6 @@
 """wine 점검: 와인 상세의 "비슷한 와인" 점수와 AI 소믈리에 한 마디를 사이트 코드 그대로 부른다.
 
-wine 앱 컨테이너 안에서 실행한다 (demo.sh probe: docker compose exec -T app python -). 결과는 JSON 한 줄.
+wine 앱 컨테이너 안에서 실행한다 (demo.sh probe: docker compose exec -T wine-app python -). 결과는 JSON 한 줄.
 학습 데이터의 사용자(USR_…, 미리 만든 계정)로 묻는다: 페이지 = SPiKE score_items (MCP),
 도우미 = chatbot.reply (앱과 같은 입구): AI 소믈리에(사이트 Claude) → ask_spike (A2A),
 소믈리에가 답하지 못하면 규칙 챗봇이 답한다.

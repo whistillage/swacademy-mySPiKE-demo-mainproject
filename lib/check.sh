@@ -51,12 +51,16 @@ line(api.get("TOSS_SECRET_KEY") and web.get("NEXT_PUBLIC_TOSS_CLIENT_KEY"), "int
      "interior-api/.env TOSS_SECRET_KEY, interior-web/.env.local NEXT_PUBLIC_TOSS_CLIENT_KEY")
 PY
 }
+env_fresh() {  # .env 가 지금 키 파일들로 만든 것과 같은지 (값은 보이지 않는다)
+  [ -f "$HERE/.env" ] && cmp -s <("$HERE/tools/make_env.sh" --stdout 2>/dev/null) "$HERE/.env"
+}
 has_var() { grep -Eq "^[[:space:]]*(export[[:space:]]+)?$2[[:space:]]*=[[:space:]]*[\"']?[^\"'[:space:]]" "$1" 2>/dev/null; }
 check() {
   say "키·설정 파일"
   local s k
-  [ -x "$SERVING_DIR/.venv/bin/python" ]; mark $? "mySPiKE-serving 의 .venv (SPiKE 키를 읽고 서버를 켜는 데 쓴다)" \
-      "mySPiKE-serving 에서 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"
+  command -v python3 > /dev/null; mark $? "python3 (키 파일을 읽는 데 쓴다)" "python3 를 설치"
+  [ -d "$SPIKE_DATA_DIR" ]; mark $? "SPiKE 학습 묶음 폴더 ($SPIKE_DATA_DIR)" "데이터 zip 을 풀거나 demo.conf 의 SPIKE_DATA_DIR"
+  [ -d "$COMICS_DIR/data" ]; mark $? "comics 데이터 (comics-web/data)" "데이터 zip 을 풀기"
   for s in "${SITES[@]}"; do
     k=$(site_key "$s"); [ -n "$k" ]; mark $? "SPiKE 키: $s" "mySPiKE-serving 에서 python tools/make_key.py"
   done
@@ -66,6 +70,7 @@ check() {
       "tools/sync_clients.sh 로 다시 복사"
   has_var "$ANTHROPIC_ENV" ANTHROPIC_API_KEY; mark $? "Claude 키 (에이전트·comics·wine·supplement)" "$ANTHROPIC_ENV 에 export ANTHROPIC_API_KEY=…"
   has_var "$ANTHROPIC_ENV" ANTHROPIC_WORKSPACE_ID; mark $? "Claude 작업 공간 ID" "$ANTHROPIC_ENV 에 export ANTHROPIC_WORKSPACE_ID=…"
+  env_fresh; mark $? ".env (compose 가 읽는 키): 키 파일들과 같음" "tools/make_env.sh"
   for k in POSTGRES_PASSWORD ANTHROPIC_API_KEY INTERIOR_INTERNAL_TOKEN; do
     has_var "$INTERIOR_DIR/.env" "$k"; mark $? "interior-api/.env: $k" "팀 공유 시트(interior-env-keys)"
   done
@@ -79,8 +84,10 @@ check() {
   done < <(login_checks)
   say "docker"
   docker info > /dev/null 2>&1; mark $? "docker 엔진" "sudo service docker start"
-  for k in interior-api-api interior-api-worker interior-api-web oni-api oni-web seollem-app; do
-    docker image inspect "$k" > /dev/null 2>&1; mark $? "이미지 $k" "./demo.sh build"
+  dc config -q > /dev/null 2>&1; mark $? "compose.yaml (폴더·설정)" "docker compose config 로 틀린 곳 보기"
+  for k in myspike/serving myspike/comics interior-api-api interior-api-worker interior-api-web oni-api oni-web seollem-app; do
+    if docker image inspect "$k" > /dev/null 2>&1; then say "  ✓ 이미지 $k"; ok=$((ok + 1))
+    else say "  △ 이미지 $k 없음 → ./demo.sh up 이 처음에 만든다 (몇 분)"; warn=$((warn + 1)); fi
   done
   say "포트 (꺼져 있을 때 비어 있어야 한다)"
   local p

@@ -1,6 +1,6 @@
 """supplement 점검: 홈 추천과 AI 영양 도우미 한 마디를 사이트 API 로 부른다.
 
-supplement api 컨테이너 안에서 실행한다 (demo.sh probe: docker compose exec -T api python -). 결과는 JSON 한 줄.
+supplement api 컨테이너 안에서 실행한다 (demo.sh probe: docker compose exec -T supplement-api python -). 결과는 JSON 한 줄.
 학습 데이터의 사용자(demo_users.json 첫 사람 = 시연 회원 1)로 로그인해 묻는다: 홈 = SPiKE recommend (MCP, source model),
 도우미(/agent/chat) = 사이트 Claude → ask_spike (A2A). Claude 를 못 쓰면 규칙 도우미가 답한다 (/health 의 helper).
 """

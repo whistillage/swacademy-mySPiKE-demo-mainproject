@@ -15,7 +15,7 @@
 | A2A 에이전트 꺼짐 | `./demo.sh break agent` | 추천 에이전트(9302)를 끈다 |
 | 에이전트의 Claude 없음 | `./demo.sh break agent-claude` | 에이전트를 Claude 키 없이 다시 켠다 |
 | 사이트 키 틀림 | `./demo.sh break key 사이트` | 그 사이트를 틀린 SPiKE 키로 다시 켠다 |
-| 사이트의 Claude 없음 | `./demo.sh break site-claude 사이트` | 그 사이트를 Claude 키 없이 다시 켠다 (wine 은 secrets.toml 을 빼고, interior 는 서버의 키를 비움: `overrides/`) |
+| 사이트의 Claude 없음 | `./demo.sh break site-claude 사이트` | 그 사이트를 Claude 키 없이 다시 켠다 (사이트마다 키를 비우는 덧씌우기 `overrides/`, wine 은 secrets.toml 도 뺌) |
 
 되돌리기는 `./demo.sh fix`, 지금 상태 보기는 `./demo.sh probe`. 한 번에 하나만 낼 수 있다.
 
