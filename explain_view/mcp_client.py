@@ -3,6 +3,7 @@
 주소와 키는 환경 변수 SPIKE_MCP_URL, SPIKE_KEY (demo.sh 가 시연 저장소의 키를 넘긴다). 키는 화면·로그에 쓰지 않는다.
 """
 
+import http.client
 import json
 import os
 import socket
@@ -24,21 +25,28 @@ class SpikeToolError(Exception):
     """도구가 돌려준 오류 (예: 학습 데이터에 없는 사용자). 글은 한국어 이유"""
 
 
+def _json(raw):
+    """본문의 JSON. 비었거나 JSON이 아니면 None (부른 쪽이 SpikeDown으로 바꾼다)"""
+    try:
+        return json.loads(raw) if raw else None
+    except ValueError:
+        return None
+
+
 def _post(url, body, headers, timeout):
     """(상태 코드, 머리글, JSON 또는 None). 연결 실패와 시간 초과는 SpikeDown"""
     req = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
                                  headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            raw = r.read()
-            return r.status, r.headers, json.loads(raw) if raw else None
+            return r.status, r.headers, _json(r.read())
     except urllib.error.HTTPError as e:
-        raw = e.read()
         try:
-            return e.code, e.headers, json.loads(raw) if raw else None
-        except ValueError:
-            return e.code, e.headers, None
-    except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as e:
+            raw = e.read()
+        except (OSError, http.client.HTTPException):
+            raw = b""
+        return e.code, e.headers, _json(raw)
+    except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, http.client.HTTPException) as e:
         raise SpikeDown(f"{url}: {e}") from e
 
 
@@ -82,10 +90,14 @@ class McpClient:
                     if self.session == session:
                         self.session = None
                 continue
-            if status != 200 or not out or "result" not in out:
-                raise SpikeDown(f"MCP 서버 HTTP {status}: {(out or {}).get('error')}")
-            result = out["result"]
+            out = out if isinstance(out, dict) else {}
+            result = out.get("result")
+            if status != 200 or not isinstance(result, dict):
+                raise SpikeDown(f"MCP 서버 HTTP {status}: {out.get('error')}")
             if result.get("isError"):
-                raise SpikeToolError(" ".join(c.get("text", "") for c in result.get("content", [])))
+                raise SpikeToolError(" ".join(c.get("text", "") for c in result.get("content") or []
+                                              if isinstance(c, dict)))
+            if not isinstance(result.get("structuredContent"), dict):
+                raise SpikeDown("MCP 서버의 답에 structuredContent가 없음")
             return result["structuredContent"]
         raise SpikeDown("MCP 서버의 세션을 열 수 없음")
