@@ -19,6 +19,7 @@ SPiKE 추천 서버 둘과 사이트 넷을 이 컴퓨터(WSL)에서 한 번에 
 | supplement (oni) | http://localhost:8201 (API 8202) | `supplement-web` | docker |
 | wine (설렘과 기다림) | http://localhost:8301 (DB 8302) | `wine-web/lingering` | docker |
 | comics (코믹픽) | http://localhost:8401 | `comics-web` | 이 컴퓨터 (streamlit) |
+| 추천 이유 숫자 상세 화면 | http://localhost:8501 | 이 저장소 `explain_view/` | 이 컴퓨터 (streamlit, `./demo.sh up explain`) |
 
 폴더와 포트는 [demo.conf](demo.conf). 사이트 포트는 각 사이트 저장소의 기본값과 같아야 한다 (demo.sh 는 docker 사이트의
 포트를 바꾸지 않고, 그 포트로 켜졌는지만 본다).
@@ -43,6 +44,20 @@ cd ~/Github_Projects/mySPiKE-demo
 | wine | 아이디 = 데이터셋 사용자 ID (예: USR_1000004) | `wine-web/lingering/docker-compose.yml` 머리말 (공용 시연 비밀번호) |
 | comics | 로그인 → '데이터 속 실제 독자로 체험' | 없음 |
 
+## 추천 이유 숫자 상세 화면
+
+사이트 챗봇 카드의 추천 이유가 모델이 계산한 점수의 몫에서 나온다는 것을 숫자로 보는 화면이다 (「SPiKE 추천 이유 설명
+설계서」 8장). 발표에서는 사이트 챗봇 장면 다음에 같은 손님으로 연다.
+
+```bash
+./demo.sh up explain     # http://localhost:8501 (처음에는 explain_view/.venv 를 만드느라 1분쯤). 끄기: ./demo.sh down explain
+```
+
+- 왼쪽에서 도메인과 손님(학습 데이터의 사용자 ID, 상품 목록, 보고 있는 상품)을 고른다. 기본값은 챗봇 시연에서 쓴 손님이다.
+- 추천 목록과 카드의 이유, 상품을 고르면: 점수의 몫 (손님 고유 / 기록의 상품 고유·글 / 속성의 고유·글 / 2단계, 합 100%),
+  몫이 큰 좋아한 상품과 경로, 같은 속성 근거의 후보 (몫, 가중치, 고르는 순서), 카드에 인용한 구절의 영어 원문.
+- MCP `recommend` 를 `explain: "detail"` 로 부른다. 키는 `keys.json` 의 사이트 `demo` (모든 도메인).
+
 ## 처음 한 번 준비
 
 1. 저장소들을 `~/Github_Projects/` 아래에 둔다 (위 표). 다른 곳이면 `demo.conf` 를 고친다.
@@ -58,6 +73,7 @@ cd ~/Github_Projects/mySPiKE-demo
 | 무엇 | 어디 | 누가 쓰나 | 없으면 |
 |---|---|---|---|
 | SPiKE 사이트 키 (사이트마다 하나) | `mySPiKE-serving/configs/keys.json` (`python tools/make_key.py` 로 만듦) | demo.sh 가 켤 때 그 사이트에만 넘김 | ✗ 사이트가 SPiKE 없이 뜬다 (대체 목록) |
+| SPiKE 키 `demo` (모든 도메인) | 같은 파일 (`python tools/make_key.py demo comics interior_dining interior_room supplement wine`) | 숫자 상세 화면 | ✗ 숫자 상세 화면이 MCP 에 닿지 않는다 |
 | Claude 키, 작업 공간 ID | `~/.config/anthropic/env` (`export ANTHROPIC_API_KEY=…`, `export ANTHROPIC_WORKSPACE_ID=…`) | 에이전트, comics·wine·supplement 의 챗봇 | ✗ 챗봇·에이전트가 추천하지 못한다 |
 | interior 서버 키들 | `interior/interior-api/.env` (`POSTGRES_PASSWORD`, `ANTHROPIC_API_KEY`, `INTERIOR_INTERNAL_TOKEN`) | interior 서버·사진 분석 워커 | ✗ |
 | interior 웹 설정 | `interior/interior-web/.env.local` (빌드할 때 들어감) | interior 웹 | ✗ |
@@ -119,7 +135,7 @@ SPiKE 쪽이나 사이트의 Claude 가 꺼졌을 때 사이트가 어떻게 버
 | 카카오 "로그인 정보를 확인할 수 없습니다" (KOE010) | 클라이언트 시크릿 값이 다르다 (콘솔에서 다시 복사). interior 서버 로그에는 카카오 오류 코드가 남지 않는다 |
 | 카카오 KOE101 | REST API 키 값이 다르다 |
 | `.env` 를 고쳤는데 그대로 | `./demo.sh up 사이트` (바뀐 컨테이너를 다시 만든다). interior-web `.env.local` 은 `./demo.sh build interior` 뒤 |
-| 로그 보기 | `./demo.sh logs mcp` (a2a, comics, interior, supplement, wine). 파일은 `/tmp/mySPiKE-demo` |
+| 로그 보기 | `./demo.sh logs mcp` (a2a, comics, interior, supplement, wine, explain). 파일은 `/tmp/mySPiKE-demo` |
 
 ## 명령 한눈에
 

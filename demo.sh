@@ -6,7 +6,7 @@
 #   ./demo.sh status          무엇이 켜져 있는지, 주소, 각 저장소의 커밋
 #   ./demo.sh check           시연 전 점검: 키·설정 파일이 있는지 (값은 보이지 않는다), docker, 이미지, 포트
 #   ./demo.sh build [이름…]   docker 사이트의 이미지를 다시 만든다 (코드나 포트를 바꾼 뒤)
-#   ./demo.sh logs 이름       최근 로그 (mcp, a2a, comics, wine, supplement, interior). 키 모양 글자는 가린다
+#   ./demo.sh logs 이름       최근 로그 (mcp, a2a, comics, wine, supplement, interior, explain). 키 모양 글자는 가린다
 #
 #   장애 연습 (한 번에 하나):
 #   ./demo.sh break 경우 [사이트]  mcp | agent | agent-claude | key 사이트 | site-claude 사이트
@@ -15,9 +15,11 @@
 #   ./demo.sh probe [사이트…]  사이트마다 페이지 추천 하나와 챗봇 한 마디로 지금 상태를 본다 (Claude 를 부른다)
 #   ./demo.sh drill [사이트…]  정상 + 5가지 경우를 차례로 내고 probe → 결과표 (/tmp/mySPiKE-demo/drill-*.md)
 #
-# 이름: spike, interior, supplement, wine, comics. 폴더·포트는 demo.conf.
+# 이름: spike, interior, supplement, wine, comics, explain. 폴더·포트는 demo.conf.
+#   explain = 추천 이유 숫자 상세 화면 (explain_view/). 이름 없이 up 하면 켜지지 않는다 (./demo.sh up explain).
+#             처음 켤 때 explain_view/.venv 를 만든다 (1분쯤)
 # 키는 실행할 때 파일에서 읽어 해당 프로세스·컨테이너에만 넘긴다. 화면·로그에 쓰지 않는다.
-#   SPiKE 사이트 키 = mySPiKE-serving/configs/keys.json (사이트마다 하나)
+#   SPiKE 사이트 키 = mySPiKE-serving/configs/keys.json (사이트마다 하나, 숫자 상세 화면은 "demo")
 #   Claude 키      = demo.conf 의 ANTHROPIC_ENV (에이전트, comics, wine, supplement). interior 는 interior-api/.env
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -168,6 +170,18 @@ start_wine() {
   need_images wine seollem-app || return 1
   ( site_anthropic wine; spike_env_for_container wine; compose_up wine "$WINE_DIR" docker-compose.yml db app )
 }
+start_explain() {  # 추천 이유 숫자 상세 화면: 이 컴퓨터에서 바로 켠다. venv 가 없으면 먼저 만든다
+  local dir="$HERE/explain_view"
+  if [ ! -x "$dir/.venv/bin/streamlit" ]; then
+    say "  explain: 처음이라 $dir/.venv 를 만들어요 (1분쯤)"
+    (cd "$dir" && python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt) > "$LOG_DIR/explain.setup.log" 2>&1 \
+      || { warn "explain: venv 를 만들지 못했어요 ($LOG_DIR/explain.setup.log)"; return 1; }
+  fi
+  ( export_site_key demo
+    export SPIKE_MCP_URL="http://127.0.0.1:$MCP_PORT/mcp"
+    start_proc_checked explain "$EXPLAIN_PORT" "$dir" .venv/bin/streamlit run app.py \
+        --server.port "$EXPLAIN_PORT" --server.headless true )
+}
 start_comics() {  # docker 가 아니라 이 컴퓨터에서 바로 켠다 (SPiKE 는 127.0.0.1 로)
   ( site_anthropic comics
     export_site_key comics
@@ -188,6 +202,7 @@ wait_site() {
       wait_http "http://127.0.0.1:$SUPPLEMENT_WEB_PORT/" 120 || { warn "supplement 웹이 아직이에요"; return 1; } ;;
     wine)   wait_http "http://127.0.0.1:$WINE_WEB_PORT/_stcore/health" 180 || { warn "wine 이 아직이에요"; return 1; } ;;
     comics) wait_http "http://127.0.0.1:$COMICS_WEB_PORT/_stcore/health" 120 || { warn "comics 가 아직이에요: ./demo.sh logs comics"; return 1; } ;;
+    explain) wait_http "http://127.0.0.1:$EXPLAIN_PORT/_stcore/health" 120 || { warn "explain 이 아직이에요: ./demo.sh logs explain"; return 1; } ;;
   esac
   say "  $s 켜짐: $(site_url "$s")"
 }
@@ -197,6 +212,7 @@ site_url() {
     supplement) echo "http://localhost:$SUPPLEMENT_WEB_PORT" ;;
     wine)       echo "http://localhost:$WINE_WEB_PORT" ;;
     comics)     echo "http://localhost:$COMICS_WEB_PORT" ;;
+    explain)    echo "http://localhost:$EXPLAIN_PORT" ;;
   esac
 }
 
@@ -206,6 +222,7 @@ stop_site() {
     supplement) (cd "$SUPPLEMENT_DIR" && docker compose stop api web) > /dev/null 2>&1 ;;
     wine)       (cd "$WINE_DIR" && docker compose stop app db) > /dev/null 2>&1 ;;
     comics)     proc_stop comics ;;
+    explain)    proc_stop explain ;;
   esac
   say "$1 꺼짐"
 }
@@ -216,7 +233,7 @@ build_site() {
     interior)   (cd "$INTERIOR_DIR" && docker compose build api worker web) ;;
     supplement) (cd "$SUPPLEMENT_DIR" && docker compose build api web) ;;
     wine)       (cd "$WINE_DIR" && DOCKER_BUILDKIT=0 docker build -t seollem-app .) ;;
-    comics)     say "  comics 는 docker 이미지가 없어요 (건너뜀)"; return 0 ;;
+    comics|explain) say "  $1 은 docker 이미지가 없어요 (건너뜀)"; return 0 ;;
   esac > "$LOG_DIR/$1.build.log" 2>&1 && say "  끝" || { warn "실패: $LOG_DIR/$1.build.log"; tail -5 "$LOG_DIR/$1.build.log" | mask; return 1; }
 }
 
@@ -244,6 +261,7 @@ status_rows() {
   row "wine"             "$(up_or_down "http://127.0.0.1:$WINE_WEB_PORT/_stcore/health")" "http://localhost:$WINE_WEB_PORT" "$(commit_of "$WINE_DIR")"
   row "wine DB"          "$(port_state "$WINE_DB_PORT")" "localhost:$WINE_DB_PORT" ""
   row "comics"           "$(up_or_down "http://127.0.0.1:$COMICS_WEB_PORT/_stcore/health")" "http://localhost:$COMICS_WEB_PORT" "$(commit_of "$COMICS_DIR")"
+  row "숫자 상세 화면"   "$(up_or_down "http://127.0.0.1:$EXPLAIN_PORT/_stcore/health")" "http://localhost:$EXPLAIN_PORT" "demo $(commit_of "$HERE")"
 }
 
 # ---------- 시연 전 점검 (값은 보이지 않는다) ----------
@@ -302,6 +320,8 @@ check() {
   for s in "${SITES[@]}"; do
     k=$(site_key "$s"); [ -n "$k" ]; mark $? "SPiKE 키: $s" "mySPiKE-serving 에서 python tools/make_key.py"
   done
+  k=$(site_key demo); [ -n "$k" ]; mark $? "SPiKE 키: demo (숫자 상세 화면)" \
+      "mySPiKE-serving 에서 python tools/make_key.py demo comics interior_dining interior_room supplement wine"
   has_var "$ANTHROPIC_ENV" ANTHROPIC_API_KEY; mark $? "Claude 키 (에이전트·comics·wine·supplement)" "$ANTHROPIC_ENV 에 export ANTHROPIC_API_KEY=…"
   has_var "$ANTHROPIC_ENV" ANTHROPIC_WORKSPACE_ID; mark $? "Claude 작업 공간 ID" "$ANTHROPIC_ENV 에 export ANTHROPIC_WORKSPACE_ID=…"
   for k in POSTGRES_PASSWORD ANTHROPIC_API_KEY INTERIOR_INTERNAL_TOKEN; do
@@ -323,7 +343,7 @@ check() {
   say "포트 (꺼져 있을 때 비어 있어야 한다)"
   local p
   for p in "$MCP_PORT" "$A2A_PORT" "$INTERIOR_WEB_PORT" "$INTERIOR_API_PORT" "$INTERIOR_DB_PORT" "$INTERIOR_REDIS_PORT" \
-           "$SUPPLEMENT_WEB_PORT" "$SUPPLEMENT_API_PORT" "$WINE_WEB_PORT" "$WINE_DB_PORT" "$COMICS_WEB_PORT"; do
+           "$SUPPLEMENT_WEB_PORT" "$SUPPLEMENT_API_PORT" "$WINE_WEB_PORT" "$WINE_DB_PORT" "$COMICS_WEB_PORT" "$EXPLAIN_PORT"; do
     if port_open "$p"; then say "  · $p 사용 중 (시연이 켜져 있으면 정상)"; else say "  · $p 비어 있음"; fi
   done
   say ""
@@ -333,11 +353,11 @@ check() {
 
 logs() {
   case ${1:-} in
-    mcp|a2a|comics) tail -n 40 "$LOG_DIR/$1.log" 2>/dev/null | mask || say "로그 없음" ;;
+    mcp|a2a|comics|explain) tail -n 40 "$LOG_DIR/$1.log" 2>/dev/null | mask || say "로그 없음" ;;
     interior)   (cd "$INTERIOR_DIR" && docker compose logs --tail 40 api worker web) 2>&1 | mask ;;
     supplement) (cd "$SUPPLEMENT_DIR" && docker compose logs --tail 40 api web) 2>&1 | mask ;;
     wine)       (cd "$WINE_DIR" && docker compose logs --tail 40 app) 2>&1 | mask ;;
-    *) say "이름: mcp, a2a, comics, interior, supplement, wine"; return 2 ;;
+    *) say "이름: mcp, a2a, comics, interior, supplement, wine, explain"; return 2 ;;
   esac
 }
 
@@ -494,7 +514,7 @@ drill() {
 pick() {  # 인자 → 사이트 목록 (spike 는 빼고). 이름이 틀리면 실패
   local a
   for a in "$@"; do
-    case $a in spike) ;; interior|supplement|wine|comics) echo "$a" ;; *) say "모르는 이름: $a" >&2; return 2 ;; esac
+    case $a in spike) ;; interior|supplement|wine|comics|explain) echo "$a" ;; *) say "모르는 이름: $a" >&2; return 2 ;; esac
   done
 }
 
@@ -513,6 +533,7 @@ case $cmd in
     sites=$(pick "$@") || exit 2
     if [ $# -eq 0 ]; then
       for s in "${SITES[@]}"; do stop_site "$s"; done
+      proc_alive explain && stop_site explain
       spike_down
       rm -f "$BROKEN"
     else
