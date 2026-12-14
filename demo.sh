@@ -160,7 +160,8 @@ compose_up() {  # 사이트 폴더 compose파일 서비스…  (설정·환경 �
 start_interior() {
   need_images interior interior-api-api interior-api-worker interior-api-web || return 1
   # Claude 키 등은 interior-api/.env 에서 compose 가 읽는다
-  ( spike_env_for_container interior; compose_up interior "$INTERIOR_DIR" compose.yaml )
+  ( spike_env_for_container interior; export INTERIOR_DATA_OUT="$INTERIOR_DATA_DIR/out"
+    compose_up interior "$INTERIOR_DIR" compose.yaml )
 }
 start_supplement() {
   need_images supplement oni-api oni-web || return 1
@@ -253,9 +254,9 @@ status_rows() {
   row "이름" "상태" "주소" "커밋"
   row "SPiKE MCP"        "$mcp" "http://localhost:$MCP_PORT/mcp" "serving $(commit_of "$SERVING_DIR")"
   row "SPiKE A2A"        "$a2a" "http://localhost:$A2A_PORT/" ""
-  row "interior 웹"      "$(up_or_down "http://127.0.0.1:$INTERIOR_WEB_PORT/")" "http://localhost:$INTERIOR_WEB_PORT" "web $(commit_of "$INTERIOR_DIR/../interior-web")"
+  row "interior 웹"      "$(up_or_down "http://127.0.0.1:$INTERIOR_WEB_PORT/")" "http://localhost:$INTERIOR_WEB_PORT" "web $(commit_of "$INTERIOR_WEB_DIR")"
   row "interior api"     "$(up_or_down "http://127.0.0.1:$INTERIOR_API_PORT/actuator/health")" "http://localhost:$INTERIOR_API_PORT" "api $(commit_of "$INTERIOR_DIR")"
-  row "interior DB·redis" "$(port_state "$INTERIOR_DB_PORT")·$(port_state "$INTERIOR_REDIS_PORT")" "localhost:$INTERIOR_DB_PORT, :$INTERIOR_REDIS_PORT" "data $(commit_of "$INTERIOR_DIR/../interior-data")"
+  row "interior DB·redis" "$(port_state "$INTERIOR_DB_PORT")·$(port_state "$INTERIOR_REDIS_PORT")" "localhost:$INTERIOR_DB_PORT, :$INTERIOR_REDIS_PORT" "data $(commit_of "$INTERIOR_DATA_DIR")"
   row "supplement 웹"    "$(up_or_down "http://127.0.0.1:$SUPPLEMENT_WEB_PORT/")" "http://localhost:$SUPPLEMENT_WEB_PORT" "$(commit_of "$SUPPLEMENT_DIR")"
   row "supplement api"   "$(up_or_down "http://127.0.0.1:$SUPPLEMENT_API_PORT/health")" "http://localhost:$SUPPLEMENT_API_PORT" ""
   row "wine"             "$(up_or_down "http://127.0.0.1:$WINE_WEB_PORT/_stcore/health")" "http://localhost:$WINE_WEB_PORT" "$(commit_of "$WINE_DIR")"
@@ -269,7 +270,7 @@ ok=0; bad=0; warn=0
 mark() { if [ "$1" = 0 ]; then say "  ✓ $2"; ok=$((ok + 1)); else say "  ✗ $2${3:+ → $3}"; bad=$((bad + 1)); fi; }
 # 간편 로그인·결제 (선택): 없거나 어긋나면 그 기능만 꺼진다. 값은 읽어 맞는지만 보고, 보이지 않는다
 login_checks() {
-  python3 - "$INTERIOR_DIR/.env" "$INTERIOR_DIR/../interior-web/.env.local" "$WINE_DIR/.streamlit/secrets.toml" \
+  python3 - "$INTERIOR_DIR/.env" "$INTERIOR_WEB_DIR/.env.local" "$WINE_DIR/.streamlit/secrets.toml" \
       "$INTERIOR_WEB_PORT" "$WINE_WEB_PORT" <<'PY'
 import re, sys, tomllib
 api_env, web_env, wine_secrets, interior_port, wine_port = sys.argv[1:]
@@ -329,9 +330,9 @@ check() {
   for k in POSTGRES_PASSWORD ANTHROPIC_API_KEY INTERIOR_INTERNAL_TOKEN; do
     has_var "$INTERIOR_DIR/.env" "$k"; mark $? "interior-api/.env: $k" "팀 공유 시트(interior-env-keys)"
   done
-  [ -f "$INTERIOR_DIR/../interior-web/.env.local" ]; mark $? "interior-web/.env.local (구글 로그인 등, 이미지 만들 때 들어감)" ".env.example 을 복사"
+  [ -f "$INTERIOR_WEB_DIR/.env.local" ]; mark $? "interior-web/.env.local (구글 로그인 등, 이미지 만들 때 들어감)" ".env.example 을 복사"
   [ -f "$WINE_DIR/.streamlit/secrets.toml" ]; mark $? "wine .streamlit/secrets.toml (구글 로그인)" "secrets.toml.example 을 복사"
-  [ -d "$INTERIOR_DIR/../interior-data/out/backend" ]; mark $? "interior-data/out (상품·리뷰어 데이터)" "interior-api README '팀원 셋업'"
+  [ -d "$INTERIOR_DATA_DIR/out/backend" ]; mark $? "interior-data/out (상품·리뷰어 데이터)" "interior-api README '팀원 셋업'"
   say "간편 로그인·결제 (선택: 없으면 그 기능만 꺼진다)"
   local kind label hint
   while IFS='|' read -r kind label hint; do
@@ -445,7 +446,7 @@ probe_one() {  # 사이트 → 화면에 몇 줄, $PROBE_OUT 에 JSON 한 줄 (�
     wine)       json=$(cd "$WINE_DIR" && docker compose exec -T app python - < "$HERE/probe/wine.py" 2> "$err") ;;
     supplement) json=$(cd "$SUPPLEMENT_DIR" && docker compose exec -T api python - < "$HERE/probe/supplement.py" 2> "$err") ;;
     interior)   json=$(python3 "$HERE/probe/interior.py" "http://127.0.0.1:$INTERIOR_API_PORT" \
-                       "$INTERIOR_DIR/../interior-data/out/backend" 2> "$err") ;;
+                       "$INTERIOR_DATA_DIR/out/backend" 2> "$err") ;;
   esac
   json=$(printf '%s\n' "$json" | grep '^{' | tail -1)
   [ -n "$json" ] || { warn "$s: 점검 스크립트가 실패했어요 ($err)"; json="{\"site\": \"$s\", \"error\": true}"; }
