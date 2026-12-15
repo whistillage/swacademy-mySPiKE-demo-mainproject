@@ -1,6 +1,6 @@
 # mySPiKE 시연 묶음
 
-SPiKE 추천 서버 둘과 사이트 넷을 docker 로 한 번에 켜고 끈다. 모두 이 컴퓨터 안에서만 돈다.
+SPiKE 추천 서버 둘과 사이트 넷, 추천 이유 숫자 상세 화면을 docker 로 한 번에 켜고 끈다. 모두 이 컴퓨터 안에서만 돈다.
 이 저장소의 [compose.yaml](compose.yaml) 하나가 전부를 켠다 (`docker compose up -d`). [demo.sh](demo.sh) 는 그 위에
 기다리기, 상태 표, 시연 전 점검, 장애 연습을 더한다.
 
@@ -21,7 +21,7 @@ SPiKE 추천 서버 둘과 사이트 넷을 docker 로 한 번에 켜고 끈다.
 | supplement (oni) | http://localhost:8201 (API 8202) | `supplement-web` | `supplement-api`, `supplement-web` |
 | wine (설렘과 기다림) | http://localhost:8301 (DB 8302) | `wine-web/lingering` | `wine-db`, `wine-app` |
 | comics (코믹픽) | http://localhost:8401 | `comics-web` (+ 데이터 `comics-web/data`) | `comics` |
-| 추천 이유 숫자 상세 화면 | http://localhost:8501 | 이 저장소 `explain_view/` | 없음: 이 컴퓨터에서 (`./demo.sh up explain`) |
+| 추천 이유 숫자 상세 화면 | http://localhost:8501 | 이 저장소 `explain_view/` | `explain` |
 
 - 저장소들은 이 저장소 옆에 나란히 둔다. compose 는 그 자리를 기본값으로 쓰고, demo.sh 는 [demo.conf](demo.conf) 의 폴더를 넘긴다.
 - 사이트의 서비스는 각 사이트 저장소의 compose 파일과 같은 설정이다. 이름만 앞에 사이트 이름을 붙였다 (interior 와
@@ -41,7 +41,7 @@ cd ~/Github_Projects/mySPiKE-demo
 
 demo.sh 없이 `docker compose up -d` / `docker compose down` 만으로도 같다 (키는 `.env`, 아래 '처음 한 번 준비').
 
-`demo.sh` 는 명령을 고르는 부분만 있고, 실제 일은 `lib/` 의 파일이 한다 (common 작은 도구, proc 숫자 상세 화면 프로세스,
+`demo.sh` 는 명령을 고르는 부분만 있고, 실제 일은 `lib/` 의 파일이 한다 (common 작은 도구,
 spike docker compose·SPiKE 서버, sites 사이트 켜기·끄기, status 상태·로그, check 시연 전 점검, outage 장애 연습,
 probe 점검·drill).
 
@@ -54,21 +54,49 @@ probe 점검·drill).
 | wine | 아이디 = 데이터셋 사용자 ID (예: USR_1000004) | `wine-web/lingering/docker-compose.yml` 머리말 (공용 시연 비밀번호) |
 | comics | 로그인 → '데이터 속 실제 독자로 체험' | 없음 |
 
-## 추천 이유 숫자 상세 화면
+## 추천 이유 숫자 상세 화면 (http://localhost:8501)
 
-사이트 챗봇 카드의 추천 이유가 모델이 계산한 점수의 몫에서 나온다는 것을 숫자로 보는 화면이다.
-발표에서는 사이트 챗봇 장면 다음에 같은 손님으로 연다.
+사이트 챗봇의 추천 카드에는 "왜 이 상품인지" 한두 문장이 붙는다. 이 화면은 그 이유가 지어낸 말이 아니라 모델이 계산한
+점수를 나눈 몫에서 나왔다는 것을 숫자로 보여 준다. SPiKE 의 추천 점수는 손님 벡터와 상품 벡터의 내적이고, 이 점수는
+"손님 자신", "손님이 좋아한 상품의 기록", "그 상품들의 속성" 같은 부분의 합으로 정확히 나뉜다 (몫을 모두 더하면 점수와 같다).
+카드의 이유는 그중 큰 몫을 말로 옮긴 것이다.
 
-```bash
-./demo.sh up explain     # http://localhost:8501 (처음에는 explain_view/.venv 를 만드느라 1분쯤). 끄기: ./demo.sh down explain
-```
+**켜기**: 다른 서비스와 함께 켜진다 (`docker compose up -d` 또는 `./demo.sh up`). 이것만 켜려면
+`docker compose up -d explain` (또는 `./demo.sh up explain`). SPiKE MCP 서버가 먼저 켜져야 하고 (compose 가 기다린다),
+Claude 키는 쓰지 않는다. 끄기: `docker compose stop explain`.
 
-- 왼쪽에서 도메인과 손님(학습 데이터의 사용자 ID, 상품 목록, 보고 있는 상품)을 고른다. 기본값은 챗봇 시연에서 쓴 손님이다.
-- 추천 목록과 카드의 이유, 상품을 고르면: 점수의 몫 (손님 고유 / 기록의 상품 고유·글 / 속성의 고유·글 / 2단계, 합 100%),
-  몫이 큰 좋아한 상품과 경로, 같은 속성 근거의 후보 (몫, 가중치, 고르는 순서), 카드에 인용한 구절의 영어 원문.
-- MCP `recommend` 를 `explain: "detail"` 로 부른다. 키는 `keys.json` 의 사이트 `demo` (모든 도메인).
-- 테스트 (가짜 SPiKE MCP 서버로, 실제 서버 없이. 화면 전체는 Streamlit `AppTest`):
-  `cd explain_view && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest`
+**쓰는 법**
+
+1. http://localhost:8501 을 연다.
+2. 왼쪽 '손님'에서 고른다.
+   - 도메인: `comics`, `interior_dining`, `interior_room`, `supplement`, `wine`
+   - 기준: 학습된 손님 (사용자 ID) / 상품 목록 (새 손님: 상품 ID 를 쉼표로) / 보고 있는 상품 (상품 ID 하나)
+   - 값: 도메인과 기준마다 예시 값이 미리 들어 있다 (사이트 챗봇 시험에서 쓴 손님·상품). 그대로 두어도 된다.
+   - 상품 수: 1 ~ 20 (기본 6)
+3. '추천과 이유 보기'를 누른다. 위에 추천 목록의 요약이 나온다.
+4. '자세히 볼 상품'에서 상품을 고른다 (순위 · 이름 · 카드 이유의 종류).
+
+**상품 하나를 고르면 보이는 것**
+
+| 칸 | 내용 |
+|---|---|
+| ① 카드의 추천 이유는 어디서 왔나 | 카드 문장을 조각으로 나눠 출처를 색으로 보인다. 회색 = 운영 규칙 (후처리 명세의 규칙이 이 상품을 올린 사실, 모델 밖), 파랑 = 모델 근거 (점수의 몫), 초록 = 상품 설명 구절 (근거를 사람의 말로 풀어 줌. 점수의 몫이 아님) |
+| ② 추천 점수는 이렇게 계산됐어요 | 추천 점수와 그 부분: 손님 고유, 좋아한 상품의 기록 (그중 상품 설명 글의 몫), 좋아한 상품의 속성 (그중 속성 설명 글의 몫), 2단계 (속성에 이어진 다른 상품·속성). 합은 100% 이고 음수도 있다. ★ = 가장 큰 부분 |
+| ③ 어떤 근거가 가장 컸나 | 왼쪽: 좋아한 상품마다의 몫 (점선 = 상품 하나만으로 이유를 쓰는 기준 10%). 오른쪽: 좋아한 상품과 함께 가진 속성마다의 몫 (점선 = 같은 속성으로 쓰는 기준 5%). 파랑 = 카드에 쓴 근거, 회색 = 쓰지 않은 후보 |
+| ④ 카드 이유는 이 순서로 골랐어요 | 같은 속성 (몫 5% 이상) → 가까운 상품 하나 (10% 이상) → 가까운 상품 둘 (합 15% 이상) → 요청 맥락만. 처음으로 기준을 넘은 것을 카드에 쓴다. 이번 상품의 값과 ✓ / ✗ 가 나온다 |
+| 펼치기: 몫 자세히 | 여섯 몫의 막대와 표: 손님 고유, 기록 · 상품 고유, 기록 · 상품 글, 속성 · 고유, 속성 · 글, 2단계 |
+| 펼치기: 경로 | 좋아한 상품 → 거친 노드 (속성), 관계, 그 경로의 몫 |
+| 펼치기: 인용 구절의 원문 | 카드에 인용한 상품 설명 구절의 한국어와 영어 원문, 출처 (상품 정보 / 후기) |
+
+맨 아래 '추천 목록 전체'에는 모든 상품의 순위, 근거 종류, 카드 이유가 있다.
+
+- 주소로 바로 열기: `http://localhost:8501/?domain=comics&basis=user_id&value=<사용자 ID>&item=1` (item = 볼 상품의 순위).
+- 동작: SPiKE MCP 서버의 `recommend` 를 `explain: "detail"` 로 부른다 (사이트의 카드는 `explain: "card"`). 키는 모든 도메인을
+  부를 수 있는 시연 키 `demo` (`keys/demo.env`, 데이터 zip). 서버 주소는 환경 변수 `SPIKE_MCP_URL` (compose 가 넘긴다).
+- MCP 서버에 닿지 않으면 화면에 "MCP 서버에 닿지 않아요"가 나온다: `./demo.sh status` 로 `spike-mcp` 가 켜졌는지, `./demo.sh check`
+  로 demo 키가 있는지 본다.
+- 테스트 (가짜 SPiKE MCP 서버로, 실제 서버 없이. 화면 전체는 Streamlit `AppTest`. 이 컴퓨터의 파이썬으로):
+  `cd explain_view && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest`
 
 ## 새 컴퓨터에서 (처음 한 번)
 
@@ -91,7 +119,8 @@ probe 점검·drill).
    docker compose up -d        # 또는 ./demo.sh up (기다렸다가 주소와 상태 표를 보여 준다)
    ```
 5. 브라우저: interior http://localhost:8101, supplement http://localhost:8201, wine http://localhost:8301,
-   comics http://localhost:8401. 끄기: `docker compose down` (DB 의 데이터는 남는다).
+   comics http://localhost:8401. 추천 이유가 점수의 어느 몫에서 왔는지는 숫자 상세 화면 http://localhost:8501
+   (쓰는 법은 위 [추천 이유 숫자 상세 화면](#추천-이유-숫자-상세-화면-httplocalhost8501)). 끄기: `docker compose down` (DB 의 데이터는 남는다).
 
 간편 로그인(구글·카카오), interior 결제, wine 와인 소식은 키 파일이 없으면 그 기능만 꺼진다. 시연 계정 로그인은 된다 (위 표).
 

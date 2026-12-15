@@ -80,7 +80,7 @@ check() {
   say "docker"
   docker info > /dev/null 2>&1; mark $? "docker 엔진" "sudo service docker start"
   dc config -q > /dev/null 2>&1; mark $? "compose.yaml (폴더·설정)" "docker compose config 로 틀린 곳 보기"
-  for k in myspike/serving myspike/comics interior-api-api interior-api-worker interior-api-web oni-api oni-web seollem-app; do
+  for k in myspike/serving myspike/comics myspike/explain interior-api-api interior-api-worker interior-api-web oni-api oni-web seollem-app; do
     if docker image inspect "$k" > /dev/null 2>&1; then say "  ✓ 이미지 $k"; ok=$((ok + 1))
     else say "  △ 이미지 $k 없음 → ./demo.sh up 이 처음에 만든다 (몇 분)"; warn=$((warn + 1)); fi
   done

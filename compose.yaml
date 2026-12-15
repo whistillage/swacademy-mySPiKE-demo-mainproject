@@ -5,10 +5,11 @@
 #           supplement  웹 http://localhost:8201  (api 8202)
 #           wine        http://localhost:8301     (DB 8302)
 #           comics      http://localhost:8401
+#   숫자 상세  explain     http://localhost:8501     추천 이유가 점수의 어느 몫에서 왔는지 숫자로 보는 화면 (README)
 # 저장소들은 이 저장소 옆에 나란히 둔다 (../mySPiKE-serving, ../interior/interior-api 등). 다른 곳이면 .env 에서 바꾼다.
 # 키 (모두 git 에 없음):
 #   .env          Claude 키 (.env.example 을 복사해 한 줄 채운다). 에이전트와 사이트 넷의 챗봇, interior 사진 분석이 쓴다
-#   keys/*.env    사이트마다 SPiKE 사이트 키 (+ interior 내부 토큰). 데이터 zip 에 들어 있다
+#   keys/*.env    사이트마다 SPiKE 사이트 키 (+ interior 내부 토큰, 숫자 상세 화면은 demo). 데이터 zip 에 들어 있다
 #   ../mySPiKE-serving/configs/keys.json   SPiKE 서버가 받는 키 목록 (keys/ 와 같은 키). 데이터 zip 에 들어 있다
 # 간편 로그인·결제 키(interior-api/.env, wine .streamlit/secrets.toml 등)는 있으면 읽고, 없으면 그 기능만 꺼진다.
 #
@@ -269,3 +270,15 @@ services:
     networks: [spike]
     depends_on:
       spike-a2a: {condition: service_healthy}
+
+  # ---------------- 추천 이유 숫자 상세 화면 (이 저장소의 explain_view/) ----------------
+  explain:
+    build: ./explain_view
+    image: myspike/explain
+    env_file: [keys/demo.env]                                         # SPIKE_KEY (모든 도메인 키 demo)
+    environment:
+      SPIKE_MCP_URL: http://spike-mcp:9301/mcp
+    ports: ["8501:8501"]
+    networks: [spike]
+    depends_on:
+      spike-mcp: {condition: service_healthy}

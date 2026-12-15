@@ -6,7 +6,7 @@
     좋아한 상품, 경로   몫이 큰 좋아한 상품과 "좋아한 상품 → 속성" 경로
     공유 속성  카드의 "같은 속성" 근거를 고른 후보: 몫, 가중치(흔함 × 명세의 관계 가중치), 가중치를 곱한 순서
     인용 구절  카드에 붙은 상품 설명 구절의 한국어와 영어 원문, 근거
-발표에서는 사이트 챗봇 장면 다음에 같은 손님으로 연다. 실행: ./demo.sh up explain (포트는 demo.conf 의 EXPLAIN_PORT)
+실행: docker compose up -d (mySPiKE-demo 의 compose.yaml, 서비스 explain, http://localhost:8501)
 주소로 바로 열기: ?domain=comics&basis=user_id&value=<ID>&item=1 (item = 순위, 열면 바로 그 상품의 상세)
 """
 
@@ -248,7 +248,7 @@ st.caption("카드의 추천 이유가 모델이 계산한 점수의 몫에서 �
 try:
     doms = domains()
 except (SpikeDown, SpikeToolError) as e:
-    st.error(f"MCP 서버에 닿지 않아요: {e}\n\n./demo.sh up spike 로 SPiKE 서버를 켜고, demo 키(SPIKE_KEY)를 확인하세요.")
+    st.error(f"MCP 서버에 닿지 않아요: {e}\n\nSPiKE 서버(spike-mcp)가 켜졌는지, demo 키(keys/demo.env 의 SPIKE_KEY)가 있는지 확인하세요.")
     st.stop()
 
 qp = st.query_params                     # 주소로 바로 열기 (발표용 링크): 처음 한 번만 쓴다
@@ -264,7 +264,7 @@ with st.sidebar:
                           key=f"v_{domain}_{basis}")
     n = st.number_input("상품 수", 1, 20, 6)
     go = st.button("추천과 이유 보기", type="primary", width="stretch")
-    st.caption("기본값은 사이트 챗봇 시연에서 쓴 손님·상품입니다.")
+    st.caption("기본값은 사이트 챗봇 시험에서 쓴 손님·상품입니다.")
 
 if linked:
     st.session_state["linked"] = True

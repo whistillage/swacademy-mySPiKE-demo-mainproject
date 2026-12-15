@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# mySPiKE 시연: SPiKE 서버 둘(MCP, A2A 에이전트)과 사이트 넷(interior, supplement, wine, comics)을 켜고 끈다.
+# mySPiKE 시연: SPiKE 서버 둘(MCP, A2A 에이전트)과 사이트 넷(interior, supplement, wine, comics), 추천 이유 숫자
+# 상세 화면(explain)을 켜고 끈다.
 # 모두 이 저장소의 compose.yaml 로 docker 에서 돈다 (그냥 docker compose up -d 해도 같다). 이 스크립트는 그 위에
 # 기다리기, 상태 표, 시연 전 점검, 장애 연습을 더한다.
 #
@@ -18,10 +19,10 @@
 #   ./demo.sh drill [사이트…]  정상 + 5가지 경우를 차례로 내고 probe → 결과표 (/tmp/mySPiKE-demo/drill-*.md)
 #
 # 이름: spike, interior, supplement, wine, comics, explain. 폴더·포트는 demo.conf.
-#   explain = 추천 이유 숫자 상세 화면 (explain_view/). docker 가 아니라 이 컴퓨터에서 켠다. 이름 없이 up 하면
-#             켜지지 않는다 (./demo.sh up explain). 처음 켤 때 explain_view/.venv 를 만든다 (1분쯤)
+#   explain = 추천 이유 숫자 상세 화면 (explain_view/, http://localhost:8501). 이름 없이 up 하면 함께 켜진다.
+#             장애 연습·probe 의 사이트에는 들지 않는다 (챗봇이 없다)
 # 키는 .env 에서 compose 가 읽는다 (tools/make_env.sh 가 아래 파일들로 만든다. git 에 없음). 화면·로그에 쓰지 않는다.
-#   SPiKE 사이트 키 = mySPiKE-serving/configs/keys.json (사이트마다 하나, 숫자 상세 화면은 "demo")
+#   SPiKE 사이트 키 = mySPiKE-serving/configs/keys.json (사이트마다 하나, 숫자 상세 화면은 "demo" = keys/demo.env)
 #   Claude 키      = demo.conf 의 ANTHROPIC_ENV (에이전트, comics, wine, supplement). interior 는 interior-api/.env
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -33,7 +34,7 @@ mkdir -p "$LOG_DIR"
 
 SITES=(interior supplement wine comics)
 export COMPOSE_BAKE=false   # 이 컴퓨터의 docker 에서 compose build 가 bake 없이 되는 길
-for f in common proc spike sites status check outage probe; do
+for f in common spike sites status check outage probe; do
   # shellcheck source=/dev/null
   . "$HERE/lib/$f.sh"
 done
@@ -55,10 +56,10 @@ cmd=${1:-}; shift || true
 case $cmd in
   up)
     choose "$@" || exit 2
-    [ $# -eq 0 ] && sites=("${SITES[@]}")
+    [ $# -eq 0 ] && sites=("${SITES[@]}" explain)
     spike_up || exit 1
     started=()
-    for s in "${sites[@]}"; do say "$s 켜는 중"; start_one "$s" && started+=("$s"); done
+    for s in "${sites[@]}"; do say "$s 켜는 중"; start_site "$s" && started+=("$s"); done
     rc=0
     for s in "${started[@]}"; do wait_site "$s" || rc=1; done
     say ""; status; exit $rc ;;
@@ -66,8 +67,7 @@ case $cmd in
     choose "$@" || exit 2
     if [ $# -eq 0 ]; then
       dc down > "$LOG_DIR/down.compose.log" 2>&1 || { warn "docker compose down 실패: $LOG_DIR/down.compose.log"; exit 1; }
-      say "SPiKE 서버와 사이트 넷 꺼짐"
-      proc_alive explain && stop_site explain
+      say "SPiKE 서버와 사이트 넷, 숫자 상세 화면 꺼짐"
       rm -f "$BROKEN"
     else
       for s in "${sites[@]}"; do stop_site "$s"; done
@@ -77,7 +77,7 @@ case $cmd in
   check)  check ;;
   build)
     choose "$@" || exit 2
-    [ $# -eq 0 ] && sites=(spike "${SITES[@]}")
+    [ $# -eq 0 ] && sites=(spike "${SITES[@]}" explain)
     [[ " $* " == *" spike "* ]] && sites=(spike "${sites[@]}")
     rc=0; for s in "${sites[@]}"; do build_site "$s" || rc=1; done; exit $rc ;;
   logs)   logs "${1:-}" ;;
@@ -85,5 +85,5 @@ case $cmd in
   fix)    fix_case ;;
   probe)  choose "$@" || exit 2; probe "${sites[@]}" ;;
   drill)  choose "$@" || exit 2; drill "${sites[@]}" ;;
-  *) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

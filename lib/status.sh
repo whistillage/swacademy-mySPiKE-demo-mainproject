@@ -30,7 +30,7 @@ status_rows() {
 
 logs() {
   case ${1:-} in
-    explain)    tail -n 40 "$LOG_DIR/explain.log" 2>/dev/null | mask || say "로그 없음" ;;
+    explain)    dc logs --tail 40 explain 2>&1 | mask ;;
     mcp)        dc logs --tail 40 spike-mcp 2>&1 | mask ;;
     a2a)        dc logs --tail 40 spike-a2a 2>&1 | mask ;;
     comics)     dc logs --tail 40 comics 2>&1 | mask ;;

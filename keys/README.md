@@ -8,7 +8,7 @@
 | `supplement.env` | `SPIKE_KEY` | supplement-api |
 | `wine.env` | `SPIKE_KEY` | wine-app |
 | `comics.env` | `SPIKE_KEY` | comics |
-| `demo.env` | `SPIKE_KEY` (모든 도메인) | 숫자 상세 화면 (참고용. demo.sh 는 keys.json 에서 읽는다) |
+| `demo.env` | `SPIKE_KEY` (모든 도메인) | 숫자 상세 화면 (explain) |
 
 - 새 컴퓨터: 데이터 zip 에 들어 있다 (`mySPiKE-serving/configs/keys.json` 과 같은 키). 따로 만들지 않는다.
 - 개발한 컴퓨터: `tools/make_env.sh` 가 `keys.json` 에서 만든다. `./demo.sh check` 가 둘이 같은지 본다.
