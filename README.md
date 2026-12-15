@@ -56,8 +56,8 @@ probe 점검·drill).
 
 ## 추천 이유 숫자 상세 화면
 
-사이트 챗봇 카드의 추천 이유가 모델이 계산한 점수의 몫에서 나온다는 것을 숫자로 보는 화면이다 (「SPiKE 추천 이유 설명
-설계서」 8장). 발표에서는 사이트 챗봇 장면 다음에 같은 손님으로 연다.
+사이트 챗봇 카드의 추천 이유가 모델이 계산한 점수의 몫에서 나온다는 것을 숫자로 보는 화면이다.
+발표에서는 사이트 챗봇 장면 다음에 같은 손님으로 연다.
 
 ```bash
 ./demo.sh up explain     # http://localhost:8501 (처음에는 explain_view/.venv 를 만드느라 1분쯤). 끄기: ./demo.sh down explain
@@ -157,8 +157,6 @@ SPiKE 쪽이나 사이트의 Claude 가 꺼졌을 때 사이트가 어떻게 버
 ./demo.sh fix            # 되돌리기
 ./demo.sh drill          # 정상 + 5가지 경우를 차례로 → 결과표 (약 8분, Claude 를 부른다)
 ```
-
-결과와 사이트마다 대체하는 모습: [docs/outage-drill.md](docs/outage-drill.md).
 
 ## 문제가 생기면
 
