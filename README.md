@@ -52,7 +52,7 @@ probe 점검·drill).
 | interior | 이메일 로그인: 시연 회원 20명 (리뷰어가 연결됨) | `interior/interior-data/out/backend/demo_accounts.csv` |
 | supplement | 로그인 화면의 '데이터셋(아마존) 사용자로 로그인'에서 고르기 (amazon1~3) | `supplement-web/api/data/amazon/demo_users.json` |
 | wine | 아이디 = 데이터셋 사용자 ID (예: USR_1000004) | `wine-web/lingering/docker-compose.yml` 머리말 (공용 시연 비밀번호) |
-| comics | 로그인 → '데이터 속 실제 독자로 체험' | 없음 |
+| comics | 로그인 → '데이터 속 독자로 체험' | 없음 |
 
 ## 추천 이유 숫자 상세 화면 (http://localhost:8501)
 
